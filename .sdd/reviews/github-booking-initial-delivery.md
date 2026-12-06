@@ -79,3 +79,12 @@
 - Validation scope: initial commit của snapshot v3 đã có Human code review APPROVED. SPEC 3.0.1 APPROVED & LOCKED; trace T042 APPROVED có disposition TRACE-T1; baseline Constitution không bị sửa nội dung trong task; không đổi behavior, dependency, schema hoặc public contract. Archived v4 là hồ sơ lịch sử đã rollback, không cấp execution authority.
 - GIT VALIDATION: READY cho initial commit snapshot v3 và backup thử nghiệm. Tests/lint/typecheck/build hiện tại exit 0 với các SKIP và warning được ghi rõ; không claim tích hợp HotelOps đã được kiểm chứng. Quyền upload nhánh private được người dùng yêu cầu explicit, không mở quyền push mặc định cho task khác.
 - Commit dự kiến: `feat: import booking simulator with database snapshot`; remote `https://github.com/chihe186169/booking.git`; branch `feat/booking-initial`. Không tạo hoặc push main.
+
+## Delivery Result
+
+- `git commit -m 'feat: import booking simulator with database snapshot'`: exit 0; commit `cd397f76a95fbc27931d6b5857b84522dbb3cbdd`, 373 file.
+- `gh auth setup-git` và `git push -u origin feat/booking-initial`: exit 0.
+- `git ls-remote --heads origin` xác nhận nhánh `feat/booking-initial` trùng commit local; không có nhánh main. GitHub chọn nhánh đầu tiên này làm default branch.
+- GitHub API xác nhận `isPrivate: true` và backup remote kích thước 5.689.344 byte. Blob SHA remote `a98f25edd6ef9eef35eb6b55a7c3c91d3d5df4df` trùng `git hash-object` local.
+- Repository: https://github.com/chihe186169/booking/tree/feat/booking-initial . Hướng dẫn restore và backup ở `docs/database/`.
+- Worktree sạch sau upload đầu tiên; record này bổ sung evidence delivery. Không còn blocker cho yêu cầu upload. Các giới hạn kiểm thử tích hợp/E2E đã nêu vẫn giữ nguyên; không tự approve review hoặc thay đổi acceptance nghiệp vụ.
