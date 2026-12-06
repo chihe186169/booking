@@ -1,0 +1,131 @@
+# T031 - nine verification commands (2026-12-06, Asia/Ho_Chi_Minh)
+# Working dir: D:\FULearning\Booking (commands 4-9 in web/). Live BookingSimulatorDB not used by any command.
+# E2E/integration data DB: isolated, explicit connection string, dropped after run. No HotelOps API key; mode STANDALONE.
+
+===== [1] dotnet restore BookingSimulator.slnx
+Start: 09:31:06  Result: exit 0
+----- output -----
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+
+===== [2] dotnet build BookingSimulator.slnx -c Debug --nologo
+Start: 09:31:07  Result: exit 0 - 0 warning / 0 error
+----- output -----
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  BookingSimulator.Api -> D:\FULearning\Booking\src\BookingSimulator.Api\bin\Debug\net10.0\BookingSimulator.Api.dll
+  BookingSimulator.Api.Tests -> D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\bin\Debug\net10.0\BookingSimulator.Api.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.48
+
+===== [3] dotnet test BookingSimulator.slnx -c Debug --nologo
+Start: 09:31:09  Result: exit 0 - 152 passed / 0 failed / 2 skipped (AC [IN] real HotelOps, BLOCKED - not PASS) / 154 total; leftover BookingSimulatorDB_Test_* = 0
+----- output -----
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  BookingSimulator.Api -> D:\FULearning\Booking\src\BookingSimulator.Api\bin\Debug\net10.0\BookingSimulator.Api.dll
+  BookingSimulator.Api.Tests -> D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\bin\Debug\net10.0\BookingSimulator.Api.Tests.dll
+Test run for D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\bin\Debug\net10.0\BookingSimulator.Api.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.28]     BookingSimulator.Api.Tests.Integration.InboundRoomStatusTests.Real_hotelops_pushes_room_status_to_simulator [SKIP]
+  Skipped BookingSimulator.Api.Tests.Integration.InboundRoomStatusTests.Real_hotelops_pushes_room_status_to_simulator [1 ms]
+[xUnit.net 00:00:00.29]     BookingSimulator.Api.Tests.Integration.OutboundDeliveryTests.Real_hotelops_acknowledges_outbound_event [SKIP]
+  Skipped BookingSimulator.Api.Tests.Integration.OutboundDeliveryTests.Real_hotelops_acknowledges_outbound_event [1 ms]
+
+Passed!  - Failed:     0, Passed:   152, Skipped:     2, Total:   154, Duration: 12 s - BookingSimulator.Api.Tests.dll (net10.0)
+
+===== [4] npm install
+Start: 09:31:29  Result: exit 0 - 0 vulnerabilities; lockfile unchanged
+----- output -----
+
+up to date, audited 144 packages in 3s
+
+30 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+===== [5] npm run typecheck
+Start: 09:31:32  Result: exit 0
+----- output -----
+
+> web@0.0.0 typecheck
+> tsc -b
+
+
+===== [6] npm run lint
+Start: 09:31:33  Result: exit 0 - 0 error / 8 warning (6 only-export-components + 2 pre-existing use-resource.ts; accepted by Human decision 2)
+----- output -----
+
+> web@0.0.0 lint
+> oxlint
+
+src/lib/use-resource.ts:24:5: warning react(set-state-in-effect): Calling setState synchronously within an effect can trigger cascading renders help: Effects should synchronize React with external systems. Calling setState synchronously inside an effect starts another render and is usually unnecessary. Derive the value during render, initialize state directly, or update it from the event that caused the change. Use an effect only when synchronizing with an external system.
+src/lib/use-resource.ts:42:7: warning react-hooks(exhaustive-deps): React Hook useEffect has a complex expression in the dependency array. help: Extract the expression to a separate variable so it can be statically checked.
+src/components/BookingFormModal.tsx:34:17: warning react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+src/pages/IntegrationDataPage.tsx:36:14: warning react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+src/pages/IntegrationDataPage.tsx:46:14: warning react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+src/components/BookingDetailDrawer.tsx:195:17: warning react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+src/components/BookingDetailDrawer.tsx:214:17: warning react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+src/components/BookingDetailDrawer.tsx:232:17: warning react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+
+===== [7] npm run test
+Start: 09:31:33  Result: exit 0 - 5 files / 27 tests passed
+----- output -----
+
+> web@0.0.0 test
+> vitest run
+
+
+ RUN  v5.1.2 D:/FULearning/Booking/web
+
+
+ Test Files  5 passed (5)
+      Tests  27 passed (27)
+   Start at  09:31:34
+   Duration  1.87s (environment 74%, import 22%, transform 2%, tests 2%)
+
+
+===== [8] npm run build
+Start: 09:31:36  Result: exit 0
+----- output -----
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 2367 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:   0.30 kB
+dist/assets/index-DT1v3jVK.css   27.60 kB │ gzip:   6.27 kB
+dist/assets/index-CXedGpUO.js   398.32 kB │ gzip: 125.54 kB
+
+✓ built in 441ms
+
+===== [9] npm run test:e2e  (BOOKING_SIMULATOR_API_URL=http://localhost:5230 -> isolated DB BookingSimulatorDB_Test_e2e5996ab5d972f)
+Start: 09:31:57  Result: exit 0 - 2/2 passed, 0 skipped
+----- output -----
+
+> web@0.0.0 test:e2e
+> playwright test
+
+[WebServer] (node:4372) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 2 tests using 2 workers
+
+(node:12060) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22592) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 e2e\app-shell.spec.ts:3:1 › serves the built application shell (274ms)
+  ok 2 e2e\room-turnover-loop.spec.ts:64:3 › vòng quay phòng trên dữ liệu thật › READY → walk-in → DIRTY → mô phỏng READY → đặt phòng hôm nay → nhận phòng từ RESERVED (3.5s)
+
+  2 passed (5.9s)
+

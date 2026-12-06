@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+bin/
+obj/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Rollback artifact (T031) — kept locally, never committed
+/plans/reports/source-snapshot-261206-0930-pre-roomstatusv2.zip
+
+# OS and editor noise
+.DS_Store
+Thumbs.db

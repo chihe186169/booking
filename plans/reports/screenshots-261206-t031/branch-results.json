@@ -1,0 +1,41 @@
+{
+  "INSPECTION_REQUIRED": {
+    "source": "103",
+    "target": "101",
+    "sourceAfter": "INSPECTION"
+  },
+  "UNUSED_CONFIRMED": {
+    "source": "101",
+    "target": "201",
+    "sourceAfter": "READY"
+  },
+  "USED": {
+    "source": "201",
+    "target": "202",
+    "sourceAfter": "DIRTY"
+  },
+  "MAINTENANCE_REQUIRED": {
+    "source": "202",
+    "target": "302",
+    "sourceAfter": "MAINTENANCE"
+  },
+  "log": [
+    "PASS isolated API is STANDALONE without HotelOps key",
+    "PASS INSPECTION_REQUIRED: source 103 → INSPECTION (expected INSPECTION)",
+    "PASS INSPECTION_REQUIRED: source turnover 1 → 2",
+    "PASS INSPECTION_REQUIRED: target 101 → OCCUPIED",
+    "PASS INSPECTION_REQUIRED: target turnover unchanged 2",
+    "PASS UNUSED_CONFIRMED: source 101 → READY (expected READY)",
+    "PASS UNUSED_CONFIRMED: source turnover 2 → 3",
+    "PASS UNUSED_CONFIRMED: target 201 → OCCUPIED",
+    "PASS UNUSED_CONFIRMED: target turnover unchanged 2",
+    "PASS USED: source 201 → DIRTY (expected DIRTY)",
+    "PASS USED: source turnover 2 → 3",
+    "PASS USED: target 202 → OCCUPIED",
+    "PASS USED: target turnover unchanged 1",
+    "PASS MAINTENANCE_REQUIRED: source 202 → MAINTENANCE (expected MAINTENANCE)",
+    "PASS MAINTENANCE_REQUIRED: source turnover 1 → 2",
+    "PASS MAINTENANCE_REQUIRED: target 302 → OCCUPIED",
+    "PASS MAINTENANCE_REQUIRED: target turnover unchanged 1"
+  ]
+}

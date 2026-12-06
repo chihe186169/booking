@@ -1,0 +1,13 @@
+{
+  "name": "booking-simulator-dev",
+  "private": true,
+  "description": "Khởi động Backend và Frontend Booking Simulator trong một terminal (chỉ dùng cho development).",
+  "scripts": {
+    "dev": "concurrently --kill-others --names BACKEND,FRONTEND --prefix-colors blue.bold,magenta.bold \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "dotnet run --project src/BookingSimulator.Api --launch-profile http",
+    "dev:frontend": "npm --prefix web run dev -- --host 127.0.0.1 --port 5173 --strictPort --open"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "finalBoard": [
+    "101:READY:t3",
+    "102:DIRTY:t4",
+    "103:INSPECTION:t2",
+    "104:READY:t1:blocked",
+    "201:CLEANING:t3",
+    "202:MAINTENANCE:t2",
+    "203:RESERVED:t1",
+    "204:OUT_OF_SERVICE:t1",
+    "301:MAINTENANCE:t2",
+    "302:OCCUPIED:t1"
+  ],
+  "log": [
+    "PASS isolated API is STANDALONE without HotelOps key",
+    "PASS 301 MAINTENANCE, not holding a booking (Rooms.CurrentBookingId NULL checked in SQL)",
+    "PASS BK-2026-1A0AAF stays RESERVED after its room went MAINTENANCE",
+    "PASS 203 resolved (maintenanceResolved) to READY, then reserved for today → RESERVED",
+    "PASS Room Board shows READY",
+    "PASS Room Board shows RESERVED",
+    "PASS Room Board shows OCCUPIED",
+    "PASS Room Board shows DIRTY",
+    "PASS Room Board shows CLEANING",
+    "PASS Room Board shows INSPECTION",
+    "PASS Room Board shows MAINTENANCE",
+    "PASS Room Board shows OUT_OF_SERVICE"
+  ]
+}

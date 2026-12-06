@@ -1,0 +1,16 @@
+# Inbound validation smoke on real API http://localhost:5220 (X-Api-Key: [redacted], temporary key via env var)
+## integer-enum
+request: {"schemaVersion":"1.0","eventId":"smoke-int-enum","occurredAt":"2026-12-06T02:00:00Z","branchCode":"HN01","roomCode":"999","roomStatus":3,"turnoverNo":1,"cleaningCompleted":true,"inspectionResult":"PASSED","blocked":false,"hasOpenIssue":false}
+{"error_code":"VALIDATION_ERROR","message":"The request field is required. The JSON value could not be converted to System.Nullable`1[BookingSimulator.Api.Domain.Enums.RoomStatus]. Path: $.roomStatus | LineNumber: 0 | BytePositionInLine: 137.","request_id":"b2162ccb-6a99-408e-9e17-4b5f1343ab84","timestamp":"2026-12-05T19:21:32.2037374Z"}
+HTTP 400
+
+## schema-2.0
+request: {"schemaVersion":"2.0","eventId":"smoke-schema","occurredAt":"2026-12-06T02:00:00Z","branchCode":"HN01","roomCode":"999","roomStatus":"READY","turnoverNo":1,"cleaningCompleted":true,"inspectionResult":"PASSED","blocked":false,"hasOpenIssue":false}
+{"error_code":"VALIDATION_ERROR","message":"schemaVersion phải là \"1.0\".","request_id":"777fb936-23fd-400a-b662-3945a8c2f1dc","timestamp":"2026-12-05T19:21:32.2610855Z"}
+HTTP 400
+
+## no-key
+request: {}
+{"error_code":"UNAUTHORIZED","message":"API key kh\u00F4ng h\u1EE3p l\u1EC7 ho\u1EB7c ch\u01B0a \u0111\u01B0\u1EE3c c\u1EA5u h\u00ECnh.","request_id":"bbe5aaa0-02a6-45f3-8350-de72bd6063c4","timestamp":"2026-12-05T19:21:32.2971506Z"}
+HTTP 401
+

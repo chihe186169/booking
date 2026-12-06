@@ -1,0 +1,120 @@
+# CLAUDE.md — Bộ nhớ dự án và kiến trúc
+
+# Version: 1.2.0
+# Project: booking-simulator
+
+## Mục đích
+
+Repository triển khai **Booking Simulator** — website mô phỏng đặt phòng nhỏ, độc lập, dùng để kiểm thử luồng tích hợp với HotelOps. Simulator quản lý phòng, booking, nhận phòng, trả phòng, chuyển phòng, hủy và trao đổi dữ liệu hai chiều với HotelOps. Nghiệp vụ Housekeeping nội bộ của HotelOps không thuộc repository này.
+
+Repository vận hành theo governance **SDD** (Spec-Driven Development) và **ADD** (Agent-Driven Development): Human quyết định, Agent thực thi có evidence, đặc tả chuẩn hóa nằm trong `.sdd/`.
+
+## Ranh giới phạm vi
+
+Repository này chỉ triển khai Booking Simulator. HotelOps và Housekeeping là external systems. Không tái triển khai nghiệp vụ nội bộ của HotelOps trong repository này.
+
+## Kiến trúc và cấu trúc
+
+### Nguồn chuẩn
+
+- `.sdd/architecture-profile.md` là profile machine-readable canonical cho tech binding và exact verification command.
+- `.claude/skills/_shared/ai-review-protocol.md` là protocol canonical cho Human Final Review, Methodology Profile, Describe-back và Action Record.
+- `.sdd/shared_context.md` canonicalize hai trục độc lập: `Project Ownership` (Human governance/delivery) và `Agent Execution` (direct/orchestrated worker route). Starter mới mặc định `team + direct`; repository đã có canonical route phải giữ route đó, không fallback ngầm. Solo vẫn có thể orchestration nhiều Agent khi runtime capability được observed.
+- `CLAUDE.md` phản ánh kiến trúc đã approved cho con người đọc; không tự chọn stack.
+- Thứ tự chọn binding: profile approved → repository evidence rõ ràng → input explicit → core-only baseline.
+
+Skill không được tự suy đoán HTTP framework, database, ORM/query layer, validation library hoặc test/build command chưa được chọn.
+
+### Tech stack đã approved
+
+- Backend: ASP.NET Core Web API, C#, EF Core + LINQ, EF Core Migrations, DI built-in, Swagger/OpenAPI.
+- Frontend: React + TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide React.
+- Database: Microsoft SQL Server, database riêng `BookingSimulatorDB`.
+- Tích hợp: REST hai chiều giữa Simulator và HotelOps, xác thực bằng API Key (không hardcode khóa).
+- Kiến trúc: monolith đơn giản.
+- Kiểm thử: xUnit (backend), Vitest và Playwright (frontend).
+- Chi tiết binding và exact verification command: `.sdd/architecture-profile.md`.
+
+### Clean Architecture / Hexagonal Architecture
+
+```text
+src/BookingSimulator.Api/
+├── Domain/         # Entity, Value Object, Domain Event thuần C#
+├── UseCase/        # Luồng ứng dụng, business logic và port
+├── Interface/      # Controller, DTO và presenter
+├── Infra/          # EF Core DbContext, repository và external-service adapter
+└── Shared/         # Error, logger, bảo mật và tiện ích dùng chung
+```
+
+### Cấu trúc chính
+
+```text
+.
+├── AGENTS.md
+├── CLAUDE.md
+├── CONSTITUTION.md
+├── .agentignore
+├── .claude/skills/             # SDD/ADD, Git và technical command contract
+├── .sdd/
+│   ├── README.md               # Feature registry
+│   ├── architecture-profile.md # Binding, evidence, artifact gate
+│   ├── shared_context.md       # Shared state/API contract
+│   ├── mcp-config.yaml         # MCP policy; không chứng minh host enforcement
+│   ├── constraints/            # Global, business, safety constraints
+│   ├── reviews/                # Review ngoài feature, gồm post-code review
+│   └── features/               # CONTEXT, SPEC, PLAN, TASKS
+├── docs/
+│   ├── sdd-add-quickstart.md   # Lộ trình chính từng bước
+│   ├── sdd-add-guide.md        # Artifact, gate, ownership reference
+│   ├── sdd-add-field-guide.md  # Tình huống → action reference
+│   ├── sdd-add-scenario-playbook.md
+│   ├── architecture-profile-guide.md
+│   └── multi-agent-orchestration-guide.md
+├── scripts/
+│   ├── adopt.sh / adopt.ps1
+│   ├── update.sh / update.ps1
+│   ├── self-heal.sh
+│   └── template-smoke.sh / template-smoke.ps1
+├── BookingSimulator.slnx       # Solution .NET
+├── src/BookingSimulator.Api/   # ASP.NET Core Web API (monolith, tách layer bằng folder)
+├── tests/BookingSimulator.Api.Tests/  # xUnit
+└── web/                        # React + TypeScript (Vite)
+```
+
+## Nguyên tắc cốt lõi
+
+- **Spec-as-Code:** đặc tả có cấu trúc nằm trong Git.
+- **Fix the Spec, not the Code:** requirement thiếu/mơ hồ phải update/review Spec trước behavior.
+- **EARS:** Functional Requirement trong `SPEC.md` dùng EARS.
+- **Architecture Profile Gate:** Context/Spec có thể core-only; Plan/Tasks/`/add-execute`/`/sdd-layer-edit` dừng khi thiếu binding hoặc exact command.
+- **Human gate:** Agent không self-approve. Review phải persisted; chat không thay thế review.
+- **Task sizing:** khoảng bốn giờ là signal để split task hoặc ghi Human-approved exception; không là bypass gate.
+- **Delivery review:** source/test/contract/config/schema/state changes cần post-code Human review trước Git `READY`.
+
+## Quy ước và anti-pattern
+
+- Tệp tài liệu và cấu hình dùng kebab-case; file `.cs` và type C# dùng PascalCase; component React dùng PascalCase.
+- Business method thực thi rule có `@ears .sdd/features/{slug}/SPEC.md#REQ-XXX` (C#: XML doc comment; TypeScript: JSDoc).
+- Interface gọi usecase; usecase phụ thuộc port; infra triển khai port; domain không phụ thuộc adapter/third-party package.
+- Không truy cập DB trực tiếp từ controller/interface.
+- Không thêm framework, ORM, package, migration hoặc command ngoài Architecture Profile approved.
+- Không vá code khi Spec không khớp.
+
+## Self-heal safety boundary
+
+`scripts/self-heal.sh` chỉ thu thập evidence cho `implementation-defect`: chạy **một** exact approved command với `--max-attempts=1`. Script không edit source, repair, retry, self-approve, commit, push hoặc deploy.
+
+## Template lifecycle
+
+`/sdd-init` và `/sdd-adopt` generate governance theo repository evidence; không copy manifest-specific command suy đoán. Repo đã adopt dùng `scripts/update.sh` hoặc `scripts/update.ps1`; `/sdd-template-update --check` xem version drift và `--review` hướng dẫn merge staged governance files. Không sửa `.sdd/architecture-profile.md` chỉ để cập nhật template.
+
+## Tài liệu
+
+| Mục đích | File |
+| :--- | :--- |
+| Lần đầu, làm từng bước | `docs/sdd-add-quickstart.md` |
+| Artifact, gate, ownership | `docs/sdd-add-guide.md` |
+| Tình huống → command | `docs/sdd-add-field-guide.md` |
+| Recovery, handoff, delivery | `docs/sdd-add-scenario-playbook.md` |
+| Binding/command | `docs/architecture-profile-guide.md` |
+| Agent execution và worker orchestration | `docs/multi-agent-orchestration-guide.md` |

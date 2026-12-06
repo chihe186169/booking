@@ -1,0 +1,12 @@
+PASS isolated API is STANDALONE without HotelOps key
+PASS 301 MAINTENANCE, not holding a booking (Rooms.CurrentBookingId NULL checked in SQL)
+PASS BK-2026-1A0AAF stays RESERVED after its room went MAINTENANCE
+PASS 203 resolved (maintenanceResolved) to READY, then reserved for today → RESERVED
+PASS Room Board shows READY
+PASS Room Board shows RESERVED
+PASS Room Board shows OCCUPIED
+PASS Room Board shows DIRTY
+PASS Room Board shows CLEANING
+PASS Room Board shows INSPECTION
+PASS Room Board shows MAINTENANCE
+PASS Room Board shows OUT_OF_SERVICE

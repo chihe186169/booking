@@ -1,0 +1,107 @@
+===== [.] dotnet restore BookingSimulator.slnx =====
+  Determining projects to restore...
+  Restored D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\BookingSimulator.Api.Tests.csproj (in 344 ms).
+  1 of 2 projects are up-to-date for restore.
+===== exit code: 0 =====
+
+===== [.] dotnet build BookingSimulator.slnx -c Debug --nologo =====
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  BookingSimulator.Api -> D:\FULearning\Booking\src\BookingSimulator.Api\bin\Debug\net10.0\BookingSimulator.Api.dll
+  BookingSimulator.Api.Tests -> D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\bin\Debug\net10.0\BookingSimulator.Api.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.15
+===== exit code: 0 =====
+
+===== [.] dotnet test BookingSimulator.slnx -c Debug --nologo =====
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  BookingSimulator.Api -> D:\FULearning\Booking\src\BookingSimulator.Api\bin\Debug\net10.0\BookingSimulator.Api.dll
+  BookingSimulator.Api.Tests -> D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\bin\Debug\net10.0\BookingSimulator.Api.Tests.dll
+Test run for D:\FULearning\Booking\tests\BookingSimulator.Api.Tests\bin\Debug\net10.0\BookingSimulator.Api.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.40]     BookingSimulator.Api.Tests.Integration.InboundRoomStatusTests.Real_hotelops_pushes_room_status_to_simulator [SKIP]
+  Skipped BookingSimulator.Api.Tests.Integration.InboundRoomStatusTests.Real_hotelops_pushes_room_status_to_simulator [1 ms]
+[xUnit.net 00:00:00.41]     BookingSimulator.Api.Tests.Integration.OutboundDeliveryTests.Real_hotelops_acknowledges_outbound_event [SKIP]
+  Skipped BookingSimulator.Api.Tests.Integration.OutboundDeliveryTests.Real_hotelops_acknowledges_outbound_event [1 ms]
+
+Passed!  - Failed:     0, Passed:   104, Skipped:     2, Total:   106, Duration: 13 s - BookingSimulator.Api.Tests.dll (net10.0)
+===== exit code: 0 =====
+
+===== [web] npm install =====
+
+up to date, audited 144 packages in 1s
+
+30 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+===== exit code: 0 =====
+
+===== [web] npm run typecheck =====
+
+> web@0.0.0 typecheck
+> tsc -b
+
+===== exit code: 0 =====
+
+===== [web] npm run lint =====
+
+> web@0.0.0 lint
+> oxlint
+
+src/lib/use-resource.ts:24:5: warning react(set-state-in-effect): Calling setState synchronously within an effect can trigger cascading renders help: Effects should synchronize React with external systems. Calling setState synchronously inside an effect starts another render and is usually unnecessary. Derive the value during render, initialize state directly, or update it from the event that caused the change. Use an effect only when synchronizing with an external system.
+src/lib/use-resource.ts:42:7: warning react-hooks(exhaustive-deps): React Hook useEffect has a complex expression in the dependency array. help: Extract the expression to a separate variable so it can be statically checked.
+===== exit code: 0 =====
+
+===== [web] npm run test =====
+
+> web@0.0.0 test
+> vitest run
+
+
+ RUN  v5.1.2 D:/FULearning/Booking/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  02:22:02
+   Duration  1.66s (environment 56%, import 33%, tests 6%, transform 4%)
+
+===== exit code: 0 =====
+
+===== [web] npm run build =====
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+[36mvite v8.4.1 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2367 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:   0.30 kB
+dist/assets/index-rgum0Jjw.css   27.28 kB │ gzip:   6.21 kB
+dist/assets/index-CV0H8SK-.js   392.99 kB │ gzip: 124.05 kB
+
+[32m✓ built in 508ms[39m
+===== exit code: 0 =====
+
+===== [web] npm run test:e2e =====
+
+> web@0.0.0 test:e2e
+> playwright test
+
+
+Running 2 tests using 2 workers
+
+  ok 1 e2e\app-shell.spec.ts:3:1 › serves the built application shell (209ms)
+  ok 2 e2e\room-turnover-loop.spec.ts:63:3 › vòng quay phòng trên dữ liệu thật › READY → walk-in → DIRTY → mô phỏng READY → đặt phòng hôm nay → nhận phòng từ RESERVED (3.1s)
+
+  2 passed (5.6s)
+===== exit code: 0 =====
+
