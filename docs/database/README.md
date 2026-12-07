@@ -1,5 +1,7 @@
 # Database Booking Simulator v3
 
+Từ 2026-12-07 file backup không còn được Git theo dõi: bản clone mới không có file này, còn máy đã có repository nên chép file ra nơi khác trước khi `git pull`, vì cập nhật có thể xóa nó khỏi thư mục làm việc. File vẫn nằm trong lịch sử Git cũ (commit `cd397f7`). Máy mới không cần backup: `START.bat` tạo database từ migrations.
+
 `BookingSimulatorDB-github-20261206-v3.bak` là full backup SQL Server của dữ liệu hiện có ngày 2026-12-06, tạo bằng `COPY_ONLY, CHECKSUM`. `RESTORE VERIFYONLY ... WITH CHECKSUM` thành công. Người dùng xác nhận toàn bộ là dữ liệu thử nghiệm; không phải dữ liệu khách thật.
 
 - Dung lượng: 5.689.344 byte.
