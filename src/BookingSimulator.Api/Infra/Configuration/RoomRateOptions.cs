@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace BookingSimulator.Api.Infra.Configuration;
 
-/// <summary>Đơn giá mô phỏng theo mã loại phòng, bind từ section <c>RoomRates</c>.</summary>
+/// <summary>Đơn giá mô phỏng theo mã loại phòng, bind từ section <c>RoomRates</c>. @ears .sdd/features/booking-simulator/SPEC.md#REQ-197</summary>
 public sealed class RoomRateOptions
 {
     public Dictionary<string, decimal> Rates { get; set; } = new(StringComparer.OrdinalIgnoreCase);

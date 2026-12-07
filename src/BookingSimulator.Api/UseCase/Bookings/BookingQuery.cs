@@ -16,7 +16,10 @@ public sealed record BookingRoomInfo(
     string RoomCode,
     string BranchCode,
     int Floor,
-    string RoomTypeCode);
+    string RoomTypeCode,
+    string? BranchName = null,
+    string? FloorName = null,
+    string? RoomTypeName = null);
 
 public sealed record BookingListItem(
     int BookingId,
@@ -86,13 +89,15 @@ public sealed class BookingQuery(
     IBookingRepository bookingRepository,
     IRoomRepository roomRepository,
     IBookingEventRepository bookingEventRepository,
-    IRoomMoveHistoryRepository roomMoveHistoryRepository)
+    IRoomMoveHistoryRepository roomMoveHistoryRepository,
+    IIntegrationSettingRepository integrationSettingRepository)
 {
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-014</summary>
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-044</summary>
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-045</summary>
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-046</summary>
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-047</summary>
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-195</summary>
     public async Task<BookingListResult> ListAsync(
         BookingListFilter filter,
         CancellationToken cancellationToken = default)
@@ -101,7 +106,11 @@ public sealed class BookingQuery(
         var rooms = await roomRepository.ListAsync(cancellationToken);
         var roomById = rooms.ToDictionary(room => room.RoomId);
 
+        var integrated = (await integrationSettingRepository.GetAsync(cancellationToken))?.Mode
+            == IntegrationMode.INTEGRATED;
+
         var items = bookings
+            .Where(booking => (roomById.TryGetValue(booking.RoomId, out var own) && own.IsFromHotelOps) == integrated)
             .Where(booking =>
                 (filter.Status is null || booking.Status == filter.Status)
                 && MatchesRoom(booking, filter.RoomCode, roomById)
@@ -239,6 +248,9 @@ public sealed class BookingQuery(
                 room?.RoomCode ?? string.Empty,
                 room?.BranchCode ?? string.Empty,
                 room?.Floor ?? 0,
-                room?.RoomTypeCode ?? string.Empty));
+                room?.RoomTypeCode ?? string.Empty,
+                room?.BranchName,
+                room?.FloorName,
+                room?.RoomTypeName));
     }
 }

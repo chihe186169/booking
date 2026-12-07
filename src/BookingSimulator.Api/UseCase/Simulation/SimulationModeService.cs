@@ -28,8 +28,7 @@ public sealed class SimulationModeService(
         string hotelOpsBaseUrl,
         CancellationToken cancellationToken = default)
     {
-        if (!Uri.TryCreate(hotelOpsBaseUrl, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (!IsHttpUrl(hotelOpsBaseUrl))
         {
             throw new DomainRuleException(
                 ErrorCodes.ValidationError,
@@ -42,4 +41,33 @@ public sealed class SimulationModeService(
 
         return setting;
     }
+
+    /// <summary>
+    /// Khi khởi động: đã cấu hình địa chỉ HotelOps hợp lệ và API Key thì dùng chế độ tích hợp. Không phụ
+    /// thuộc HotelOps đang chạy hay không, và không bao giờ tự đổi về chế độ độc lập.
+    /// </summary>
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-200</summary>
+    public async Task<bool> ActivateConfiguredIntegrationAsync(
+        string? configuredBaseUrl,
+        bool hasApiKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (!hasApiKey || !IsHttpUrl(configuredBaseUrl))
+        {
+            return false;
+        }
+
+        var setting = await GetAsync(cancellationToken);
+        var baseUrl = configuredBaseUrl!.TrimEnd('/');
+        if (setting.Mode != IntegrationMode.INTEGRATED || setting.HotelOpsBaseUrl != baseUrl)
+        {
+            await UpdateAsync(IntegrationMode.INTEGRATED, baseUrl, cancellationToken);
+        }
+
+        return true;
+    }
+
+    private static bool IsHttpUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 }

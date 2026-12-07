@@ -71,6 +71,13 @@ public sealed class SimulateRoomStatusHandler(
             var room = await roomRepository.GetByCodeAsync(HotelDefaults.BranchCode, roomCode, token)
                 ?? throw new DomainRuleException(ErrorCodes.RoomNotFound, $"Không có phòng {roomCode}.");
 
+            if (room.IsFromHotelOps)
+            {
+                throw new DomainRuleException(
+                    ErrorCodes.RoomStateConflict,
+                    $"Phòng {room.RoomCode} thuộc HotelOps; mô phỏng không ghi đè dữ liệu này.");
+            }
+
             if (room.Status == RoomStatus.OCCUPIED)
             {
                 throw new DomainRuleException(

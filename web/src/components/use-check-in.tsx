@@ -28,7 +28,7 @@ export function useCheckIn(onDone?: (result: BookingCommandResult) => void): {
   error: ApiError | null
   dialog: ReactNode
 } {
-  const { notify, refreshAll } = useApp()
+  const { notify, refreshAll, setting } = useApp()
   const [asking, setAsking] = useState<Asking | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
@@ -41,7 +41,7 @@ export function useCheckIn(onDone?: (result: BookingCommandResult) => void): {
     setError(null)
     try {
       const result = await api.checkIn(bookingCode, supplement)
-      notify(describeCommandResult('Nhận phòng', result))
+      notify(describeCommandResult('Nhận phòng', result, setting?.mode))
       setAsking(null)
       refreshAll()
       onDone?.(result)

@@ -8,7 +8,9 @@ import { useResource } from '../lib/use-resource'
 import { Button } from './Button'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ErrorState, InlineError, LoadingState } from './Feedback'
+import { HotelOpsPanel } from './HotelOpsPanel'
 import { Modal } from './Modal'
+import { SimulationPanel } from './SimulationPanel'
 import { Badge } from './StatusBadge'
 
 const MODES: { value: IntegrationMode; title: string; description: string; icon: typeof ServerOff }[] = [
@@ -21,7 +23,7 @@ const MODES: { value: IntegrationMode; title: string; description: string; icon:
   {
     value: 'INTEGRATED',
     title: 'Tích hợp HotelOps',
-    description: 'Gửi sự kiện thật tới HotelOps qua REST. Lỗi kết nối được ghi nhận, không giả lập thành công.',
+    description: 'Đồng bộ phòng và gửi thao tác tới API HotelOps. Lỗi được ghi nhận, không giả lập thành công.',
     icon: PlugZap,
   },
 ]
@@ -40,7 +42,9 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
       {open &&
         (setting ? (
           <div className="space-y-8">
+            {setting.mode === 'INTEGRATED' && <HotelOpsPanel />}
             <ModeSection key={setting.updatedAt} setting={setting} />
+            {setting.mode === 'STANDALONE' && <SimulationPanel />}
             <ResetSection mode={setting.mode} />
           </div>
         ) : settingError ? (
@@ -53,7 +57,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
 }
 
 function ModeSection({ setting }: { setting: IntegrationSetting }) {
-  const { notify, refreshAll } = useApp()
+  const { notify, refreshAll, hotelOps } = useApp()
   const [mode, setMode] = useState<IntegrationMode>(setting.mode)
   const [url, setUrl] = useState(setting.hotelOpsBaseUrl)
   const [saving, setSaving] = useState(false)
@@ -68,7 +72,7 @@ function ModeSection({ setting }: { setting: IntegrationSetting }) {
       notify({
         tone: 'success',
         title: 'Đã lưu cấu hình tích hợp',
-        detail: saved.mode === 'INTEGRATED' ? `Gửi sự kiện tới ${saved.hotelOpsBaseUrl}` : 'Simulator chạy độc lập.',
+        detail: saved.mode === 'INTEGRATED' ? `Đồng bộ với ${saved.hotelOpsBaseUrl}` : 'Simulator chạy độc lập.',
       })
       refreshAll()
     } catch (err) {
@@ -125,7 +129,7 @@ function ModeSection({ setting }: { setting: IntegrationSetting }) {
           className={`${inputClass} font-mono`}
           value={url}
           inputMode="url"
-          placeholder="http://localhost:5300"
+          placeholder="https://localhost:7443"
           onChange={(e) => setUrl(e.target.value)}
         />
       </div>
@@ -134,16 +138,18 @@ function ModeSection({ setting }: { setting: IntegrationSetting }) {
         <KeyRound className="mt-0.5 size-4 shrink-0 text-subtle" aria-hidden />
         <div className="min-w-0 text-sm">
           <p className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">API key HotelOps</span>
-            {setting.apiKeyConfigured ? (
-              <Badge tone="success">Đã cấu hình</Badge>
-            ) : (
-              <Badge tone="warn">Chưa cấu hình</Badge>
-            )}
+            <span className="font-medium">API Key tích hợp HotelOps</span>
+            {hotelOps &&
+              (hotelOps.hasApiKey ? (
+                <Badge tone="success">Đã cấu hình</Badge>
+              ) : (
+                <Badge tone="warn">Chưa cấu hình</Badge>
+              ))}
           </p>
           <p className="mt-1 text-muted">
-            Khóa được đọc từ biến cấu hình <code className="font-mono text-ink">{setting.apiKeyRef}</code> phía server
-            và không bao giờ hiển thị hoặc nhập trên giao diện.
+            Khóa hệ thống được đọc từ cấu hình phía server (User Secrets{' '}
+            <code className="font-mono text-ink">Integration:HotelOps:ApiKey</code>) và không bao giờ hiển thị hoặc nhập
+            trên giao diện. Không dùng tài khoản hay ca làm việc của nhân viên nào.
           </p>
         </div>
       </div>

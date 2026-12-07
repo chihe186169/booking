@@ -1,6 +1,7 @@
 using BookingSimulator.Api.Domain.Entities;
 using BookingSimulator.Api.Domain.Enums;
 using BookingSimulator.Api.Shared;
+using BookingSimulator.Api.UseCase.Integration;
 using BookingSimulator.Api.UseCase.Ports;
 
 namespace BookingSimulator.Api.UseCase.Rooms;
@@ -47,7 +48,12 @@ public sealed record RoomBoardItem(
     DateTime? LastStatusAt,
     RoomBookingSummary? CurrentBooking,
     RoomBookingSummary? UpcomingBooking,
-    IReadOnlyList<RoomAction> AvailableActions);
+    IReadOnlyList<RoomAction> AvailableActions,
+    long? HotelOpsRoomId = null,
+    string? BranchName = null,
+    string? FloorName = null,
+    string? RoomTypeName = null,
+    string? CleaningStatus = null);
 
 public sealed record RoomBoardCounts(
     IReadOnlyDictionary<RoomStatus, int> ByStatus,
@@ -67,6 +73,8 @@ public sealed record RoomBoardResult(
 public sealed class RoomBoardQuery(
     IRoomRepository roomRepository,
     IBookingRepository bookingRepository,
+    IIntegrationSettingRepository integrationSettingRepository,
+    HotelOpsSyncState hotelOpsState,
     IClock clock)
 {
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-001</summary>
@@ -79,11 +87,16 @@ public sealed class RoomBoardQuery(
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-090</summary>
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-091</summary>
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-098</summary>
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-195</summary>
     public async Task<RoomBoardResult> ExecuteAsync(
         RoomBoardFilter filter,
         CancellationToken cancellationToken = default)
     {
-        var rooms = await roomRepository.ListAsync(cancellationToken);
+        var integrated = (await integrationSettingRepository.GetAsync(cancellationToken))?.Mode
+            == IntegrationMode.INTEGRATED;
+        var rooms = (await roomRepository.ListAsync(cancellationToken))
+            .Where(room => room.IsFromHotelOps == integrated)
+            .ToList();
         var bookings = await bookingRepository.ListAsync(cancellationToken);
         var today = LocalTime.TodayLocal(clock.UtcNow);
 
@@ -93,6 +106,10 @@ public sealed class RoomBoardQuery(
 
         var items = rooms
             .Select(room => BuildItem(room, activeByRoom[room.RoomId], today))
+            // Mất kết nối hoặc chi nhánh không còn hoạt động trên HotelOps thì chỉ được xem.
+            .Select(item => integrated && !hotelOpsState.IsOperable(item.BranchCode)
+                ? item with { AvailableActions = [] }
+                : item)
             .Where(item => Matches(item, filter))
             .OrderBy(item => item.BranchCode, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Floor)
@@ -176,7 +193,12 @@ public sealed class RoomBoardQuery(
             room.LastStatusAt,
             current is null ? null : ToSummary(current),
             upcoming is null ? null : ToSummary(upcoming),
-            actions);
+            actions,
+            room.HotelOpsRoomId,
+            room.BranchName,
+            room.FloorName,
+            room.RoomTypeName,
+            room.CleaningStatus);
     }
 
     private static bool Matches(RoomBoardItem item, RoomBoardFilter filter)

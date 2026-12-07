@@ -62,6 +62,29 @@ public sealed class UnitOfWork(BookingSimulatorDbContext db) : IUnitOfWork
         }
     }
 
+    public async Task<T> DryRunAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            var result = await operation(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.RollbackAsync(cancellationToken);
+            return result;
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    public void DiscardChanges() => db.ChangeTracker.Clear();
+
     /// <summary>Không thử lại lỗi trong lúc commit vì không biết commit đã thành công hay chưa.</summary>
     internal static bool IsRetryable(Exception exception)
     {

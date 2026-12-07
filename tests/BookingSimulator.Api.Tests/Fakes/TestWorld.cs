@@ -27,7 +27,7 @@ internal sealed class TestWorld
     public InMemoryInboundReceiptRepository Receipts { get; } = new();
     public InMemoryIntegrationSettingRepository Settings { get; } = new();
     public InMemoryUnitOfWork UnitOfWork { get; } = new();
-    public ScriptedHotelOpsClient HotelOps { get; } = new();
+    public HotelOpsSyncState HotelOpsState { get; } = new();
 
     public DateOnly Today => LocalTime.TodayLocal(Clock.UtcNow);
 
@@ -74,15 +74,11 @@ internal sealed class TestWorld
 
     public CancelBookingHandler Cancel => new(Bookings, Rooms, Events, EventFactory, UnitOfWork, Clock);
 
-    public RoomBoardQuery Board => new(Rooms, Bookings, Clock);
+    public RoomBoardQuery Board => new(Rooms, Bookings, Settings, HotelOpsState, Clock);
 
-    public RoomAvailabilityQuery Availability => new(Rooms, Bookings, Rates, Clock);
+    public RoomAvailabilityQuery Availability => new(Rooms, Bookings, Rates, Settings, Clock);
 
-    public BookingQuery Query => new(Bookings, Rooms, Events, Moves);
-
-    public DeliverOutboundEventHandler Deliver => new(Events, Settings, HotelOps, UnitOfWork, Clock);
-
-    public RetryOutboundEventHandler Retry => new(Events, Settings, Deliver);
+    public BookingQuery Query => new(Bookings, Rooms, Events, Moves, Settings);
 
     public ApplyInboundRoomStatusHandler Inbound => new(Rooms, Receipts, Events, UnitOfWork, Clock);
 

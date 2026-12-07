@@ -268,7 +268,7 @@ public sealed class BookingInformationRegressionTests
         {
             typeof(CreateReservationHandler), typeof(WalkInHandler), typeof(CheckInHandler),
             typeof(CheckOutHandler), typeof(RoomMoveHandler), typeof(CancelBookingHandler), typeof(BookingQuery),
-            typeof(OutboundEventFactory), typeof(DeliverOutboundEventHandler),
+            typeof(OutboundEventFactory), typeof(BookingCommandService),
         };
 
         foreach (var type in types)

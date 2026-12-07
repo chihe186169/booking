@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { api, toApiError } from './lib/api-client'
 import { AppContext, type AppState, type Toast } from './lib/app-context'
@@ -9,9 +9,9 @@ import { ToastViewport } from './components/ToastViewport'
 import { RoomBoardPage } from './pages/RoomBoardPage'
 import { BookingsPage } from './pages/BookingsPage'
 import { BookingDetailPage } from './pages/BookingDetailPage'
-import { IntegrationDataPage } from './pages/IntegrationDataPage'
 
 const TOAST_MS = 6000
+const HOTELOPS_STATUS_MS = 5000
 
 function App() {
   const [dataVersion, setDataVersion] = useState(0)
@@ -19,6 +19,25 @@ function App() {
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextId = useRef(1)
   const setting = useResource(() => api.mode(), [dataVersion])
+  const integrated = setting.data?.mode === 'INTEGRATED'
+  const hotelOps = useResource(
+    () => (integrated ? api.hotelOpsStatus() : Promise.resolve(null)),
+    [dataVersion, integrated],
+  )
+
+  // Đọc lại trạng thái đồng bộ định kỳ; bỏ qua nhịp khi request trước chưa xong.
+  const hotelOpsLoading = useRef(false)
+  const reloadHotelOps = hotelOps.reload
+  useEffect(() => {
+    hotelOpsLoading.current = hotelOps.loading
+  }, [hotelOps.loading])
+  useEffect(() => {
+    if (!integrated) return
+    const timer = window.setInterval(() => {
+      if (!hotelOpsLoading.current) reloadHotelOps()
+    }, HOTELOPS_STATUS_MS)
+    return () => window.clearInterval(timer)
+  }, [integrated, reloadHotelOps])
 
   const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), [])
 
@@ -35,6 +54,8 @@ function App() {
     () => ({
       setting: setting.data,
       settingError: setting.error,
+      hotelOps: integrated ? hotelOps.data : null,
+      hotelOpsError: integrated ? hotelOps.error : null,
       dataVersion,
       refreshAll: () => setDataVersion((v) => v + 1),
       notify,
@@ -48,7 +69,7 @@ function App() {
       },
       openSettings: () => setSettingsOpen(true),
     }),
-    [setting.data, setting.error, dataVersion, notify],
+    [setting.data, setting.error, integrated, hotelOps.data, hotelOps.error, dataVersion, notify],
   )
 
   return (
@@ -59,7 +80,6 @@ function App() {
             <Route index element={<RoomBoardPage />} />
             <Route path="bookings" element={<BookingsPage />} />
             <Route path="bookings/:bookingCode" element={<BookingDetailPage />} />
-            <Route path="integration" element={<IntegrationDataPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

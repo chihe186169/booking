@@ -1,0 +1,2 @@
+# cmd.exe cần CRLF để đọc file .bat đúng, kể cả khi máy clone tắt core.autocrlf.
+*.bat text eol=crlf

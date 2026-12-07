@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowRightLeft, LogIn, LogOut, XCircle } from 'lucide-react'
+import { ArrowRightLeft, ClipboardCheck, LogIn, LogOut, XCircle } from 'lucide-react'
 import {
   api,
   toApiError,
@@ -34,11 +34,18 @@ import { ErrorState, InlineError, LoadingState } from './Feedback'
 import { useCheckIn } from './use-check-in'
 import { BookingStatusBadge, DeliveryStatusBadge, RoomStatusBadge } from './StatusBadge'
 
-type Command = 'CHECK_OUT' | 'CANCEL'
+type Command = 'CHECK_OUT' | 'CANCEL' | 'CLOSE_DEPARTED'
 
 const COMMANDS: Record<Command, { label: string; run: (code: string) => Promise<BookingCommandResult> }> = {
   CHECK_OUT: { label: 'Trả phòng', run: api.checkOut },
   CANCEL: { label: 'Hủy booking', run: api.cancel },
+  CLOSE_DEPARTED: { label: 'Đóng booking', run: api.closeDeparted },
+}
+
+const CONFIRM_TITLE: Record<Command, string> = {
+  CHECK_OUT: 'Xác nhận trả phòng',
+  CANCEL: 'Xác nhận hủy booking',
+  CLOSE_DEPARTED: 'Xác nhận đóng booking',
 }
 
 /**
@@ -46,7 +53,7 @@ const COMMANDS: Record<Command, { label: string; run: (code: string) => Promise<
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-045 #REQ-046 #REQ-031 #REQ-040
  */
 export function BookingDetailBody({ bookingCode, startMove }: { bookingCode: string; startMove: boolean }) {
-  const { dataVersion, notify, refreshAll } = useApp()
+  const { dataVersion, notify, refreshAll, setting } = useApp()
   const detail = useResource(() => api.booking(bookingCode), [bookingCode, dataVersion])
   const [confirm, setConfirm] = useState<Command | null>(null)
   const [busy, setBusy] = useState(false)
@@ -64,7 +71,7 @@ export function BookingDetailBody({ bookingCode, startMove }: { bookingCode: str
     setError(null)
     try {
       const result = await COMMANDS[command].run(booking.bookingCode)
-      notify(describeCommandResult(COMMANDS[command].label, result))
+      notify(describeCommandResult(COMMANDS[command].label, result, setting?.mode))
       setConfirm(null)
       refreshAll()
     } catch (err) {
@@ -107,6 +114,13 @@ export function BookingDetailBody({ bookingCode, startMove }: { bookingCode: str
                 Trả phòng
               </Button>
             )}
+            {inHouse && setting?.mode === 'INTEGRATED' && (
+              // REQ-199: chỉ dùng khi HotelOps đã trả phòng; server đọc HotelOps rồi mới cho đóng.
+              <Button icon={<ClipboardCheck className="size-4" aria-hidden />} disabled={busy}
+                onClick={() => { setError(null); setConfirm('CLOSE_DEPARTED') }}>
+                Đóng booking đã trả trên HotelOps
+              </Button>
+            )}
             {inHouse && !moving && (
               <Button icon={<ArrowRightLeft className="size-4" aria-hidden />} disabled={busy} onClick={() => setMoving(true)}>
                 Chuyển phòng
@@ -132,7 +146,7 @@ export function BookingDetailBody({ bookingCode, startMove }: { bookingCode: str
 
       <ConfirmDialog
         open={confirm !== null}
-        title={confirm === 'CANCEL' ? 'Xác nhận hủy booking' : 'Xác nhận trả phòng'}
+        title={CONFIRM_TITLE[confirm ?? 'CHECK_OUT']}
         confirmLabel={confirm ? COMMANDS[confirm].label : ''}
         tone={confirm === 'CANCEL' ? 'danger' : 'primary'}
         busy={busy}
@@ -146,7 +160,11 @@ export function BookingDetailBody({ bookingCode, startMove }: { bookingCode: str
           <span className="font-mono text-ink">{booking.room.roomCode}</span>.{' '}
           {confirm === 'CANCEL'
             ? 'Booking sẽ chuyển sang Đã hủy.'
-            : 'Phòng sẽ chuyển sang Cần dọn dẹp và sự kiện trả phòng được gửi cho HotelOps.'}
+            : confirm === 'CLOSE_DEPARTED'
+              ? 'Chỉ đóng booking ở Simulator khi HotelOps đã trả phòng; không gửi lệnh và không đổi trạng thái phòng. Nếu khách đã được chuyển sang phòng khác trên HotelOps, hãy kiểm tra trước khi đóng.'
+              : setting?.mode === 'INTEGRATED'
+              ? 'Lệnh trả phòng được gửi cho HotelOps; booking chỉ đổi khi HotelOps chấp nhận.'
+              : 'Phòng sẽ chuyển sang Cần dọn dẹp.'}
         </p>
       </ConfirmDialog>
       {checkIn.dialog}
@@ -178,7 +196,7 @@ function InformationGroups({ detail }: { detail: BookingDetail }) {
         <Info label="Nguồn dữ liệu" value={BOOKING_SOURCE_LABEL[booking.source]} />
       </InfoGroup>
       <InfoGroup title="Phòng và lưu trú">
-        <Info label="Phòng" value={`${booking.room.roomCode} · ${booking.room.roomTypeCode} · Tầng ${booking.room.floor}`} wide />
+        <Info label="Phòng" value={`${booking.room.roomCode} · ${booking.room.roomTypeName || booking.room.roomTypeCode} · ${booking.room.floorName || `Tầng ${booking.room.floor}`} · ${booking.room.branchName || booking.room.branchCode}`} wide />
         <Info label="Nhận phòng" value={formatDate(booking.checkInDate)} />
         <Info label="Trả phòng" value={formatDate(booking.checkOutDate)} />
         <Info label="Giờ đến dự kiến" value={text(info.expectedArrivalTime)} />
@@ -263,15 +281,25 @@ export function previewMove(
   return { sourceAfter, targetAfter: 'OCCUPIED' }
 }
 
-/** Lỗi phía client của form chuyển phòng; server vẫn kiểm tra lại. */
+export const INTEGRATED_MOVE_REASON_MIN_LENGTH = 10
+
+/**
+ * Lỗi phía client của form chuyển phòng; server vẫn kiểm tra lại.
+ * Tích hợp HotelOps chỉ nhận phòng nguồn đã sử dụng và lý do tối thiểu 10 ký tự.
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-192
+ */
 export function moveFormError(
   target: string,
   condition: SourceRoomCondition,
   unusedConfirmed: boolean,
   reason: string,
   quick = false,
+  integrated = false,
 ): string | null {
   if (!target) return 'Chọn phòng đích.'
+  if (integrated && condition !== 'USED') return 'HotelOps chỉ hỗ trợ chuyển phòng khi khách đã sử dụng phòng nguồn.'
+  if (integrated && composeMoveReason(quick, reason).length < INTEGRATED_MOVE_REASON_MIN_LENGTH)
+    return `Tích hợp HotelOps yêu cầu lý do tối thiểu ${INTEGRATED_MOVE_REASON_MIN_LENGTH} ký tự.`
   if (condition === 'UNUSED_CONFIRMED' && !unusedConfirmed) return 'Xác nhận phòng nguồn chưa được sử dụng.'
   if (condition === 'MAINTENANCE_REQUIRED' && !reason.trim()) return 'Nhập mô tả sự cố cần bảo trì.'
   if (composeMoveReason(quick, reason).length > MOVE_REASON_MAX_LENGTH) return `Mô tả tối đa ${MOVE_REASON_MAX_LENGTH} ký tự.`
@@ -311,14 +339,15 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const today = todayIso()
-  const source = rooms.data?.items.find((r) => r.roomCode === booking.room.roomCode)
-  const candidates = (rooms.data?.items ?? []).filter((r) =>
-    isMoveTarget(r, { ...booking, roomCode: booking.room.roomCode }, today),
-  )
+  const integrated = setting?.mode === 'INTEGRATED'
+  // Mã phòng có thể trùng giữa các chi nhánh; chỉ chuyển trong cùng chi nhánh.
+  const branchRooms = (rooms.data?.items ?? []).filter((r) => r.branchCode === booking.room.branchCode)
+  const source = branchRooms.find((r) => r.roomCode === booking.room.roomCode)
+  const candidates = branchRooms.filter((r) => isMoveTarget(r, { ...booking, roomCode: booking.room.roomCode }, today))
   const condition = MOVE_CHOICES.find((c) => c.value === choice)!.condition
   const quick = choice === 'UNCLEAN'
   const preview = previewMove(condition, setting?.mode, source?.isBlocked ?? false)
-  const formError = moveFormError(target, condition, true, reason, quick)
+  const formError = moveFormError(target, condition, true, reason, quick, integrated)
 
   const submit = async () => {
     setTouched(true)
@@ -332,7 +361,7 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
         unusedConfirmed: condition === 'UNUSED_CONFIRMED',
         reason: composeMoveReason(quick, reason) || undefined,
       })
-      notify(describeCommandResult('Chuyển phòng', result))
+      notify(describeCommandResult('Chuyển phòng', result, setting?.mode))
       refreshAll()
       onDone()
     } catch (err) {
@@ -362,7 +391,7 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
             <option value="">— Chọn phòng sẵn sàng —</option>
             {candidates.map((r) => (
               <option key={r.roomId} value={r.roomCode}>
-                {r.roomCode} · {r.roomTypeCode} · Tầng {r.floor} · {r.capacity} khách
+                {r.roomCode} · {r.roomTypeName || r.roomTypeCode} · {r.floorName || `Tầng ${r.floor}`} · {r.capacity} khách
               </option>
             ))}
           </select>
@@ -379,17 +408,27 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
                 name="source-room-condition"
                 value={c.value}
                 checked={choice === c.value}
+                disabled={integrated && c.condition !== 'USED'}
                 onChange={() => setChoice(c.value)}
               />
-              {c.label}
+              <span className={integrated && c.condition !== 'USED' ? 'text-subtle' : ''}>{c.label}</span>
             </label>
           ))}
         </div>
+        {integrated && (
+          <p className="mt-1.5 text-xs text-muted">
+            HotelOps chỉ hỗ trợ chuyển phòng khi phòng nguồn đã được sử dụng; các lựa chọn khác chỉ dùng khi chạy độc lập.
+          </p>
+        )}
       </fieldset>
 
       <div>
         <label className={labelClass} htmlFor="move-reason">
-          {condition === 'MAINTENANCE_REQUIRED' ? 'Mô tả sự cố (bắt buộc)' : 'Lý do (không bắt buộc)'}
+          {condition === 'MAINTENANCE_REQUIRED'
+            ? 'Mô tả sự cố (bắt buộc)'
+            : integrated && !quick
+              ? `Lý do (bắt buộc, tối thiểu ${INTEGRATED_MOVE_REASON_MIN_LENGTH} ký tự)`
+              : 'Lý do (không bắt buộc)'}
         </label>
         <textarea
           id="move-reason"

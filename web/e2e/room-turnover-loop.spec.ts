@@ -75,8 +75,8 @@ test.describe('vòng quay phòng trên dữ liệu thật', () => {
     expect(dirty.status).toBe('DIRTY')
     expect(dirty.turnoverNo).toBe(startTurnover + 1)
 
-    // 3. Mô phỏng phản hồi trạng thái phòng ở Integration Data.
-    await page.goto('/integration')
+    // 3. Mô phỏng phản hồi trạng thái phòng trong hộp cài đặt.
+    await page.getByRole('button', { name: 'Chạy độc lập' }).click()
     const panel = page.getByRole('region', { name: 'Mô phỏng phản hồi trạng thái phòng' })
     for (const [value, label] of [['CLEANING', 'Đang dọn'], ['INSPECTION', 'Chờ kiểm tra'], ['READY', 'Sẵn sàng']]) {
       await panel.locator('#sim-room').selectOption(code)

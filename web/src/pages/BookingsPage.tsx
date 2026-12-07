@@ -52,7 +52,7 @@ export function BookingsPage() {
       return next
     })
   }
-  const openForm = (kind: BookingFormKind) => update({ new: kind, room: null })
+  const openForm = (kind: BookingFormKind) => update({ new: kind, room: null, branch: null })
 
   const activeFilters = [
     search.trim() && `từ khóa “${search.trim()}”`,
@@ -187,7 +187,7 @@ export function BookingsPage() {
                     </td>
                     <td className="num px-4 py-3">
                       <span className="font-medium">{b.room.roomCode}</span>
-                      <p className="text-xs text-muted">{b.room.roomTypeCode} · {b.room.branchCode}</p>
+                      <p className="text-xs text-muted">{b.room.roomTypeName || b.room.roomTypeCode} · {b.room.branchName || b.room.branchCode}</p>
                     </td>
                     <td className="num px-4 py-3 whitespace-nowrap">
                       {formatDate(b.checkInDate)} → {formatDate(b.checkOutDate)}
@@ -212,7 +212,8 @@ export function BookingsPage() {
       <BookingFormModal
         kind={formKind}
         initialRoom={params.get('room') ?? ''}
-        onClose={() => update({ new: null, room: null })}
+        initialBranch={params.get('branch') ?? ''}
+        onClose={() => update({ new: null, room: null, branch: null })}
         onCreated={(code) => openBooking(code)}
       />
     </>

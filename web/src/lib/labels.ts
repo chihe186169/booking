@@ -51,7 +51,8 @@ export const BOOKING_STATUS_META: Record<BookingStatus, { label: string; tone: T
 }
 
 export const DELIVERY_STATUS_META: Record<DeliveryStatus, { label: string; tone: Tone }> = {
-  PENDING: { label: 'Chờ gửi', tone: 'warn' },
+  // PENDING chỉ sinh ra khi chạy độc lập; sự kiện cũ không bao giờ được gửi lại sang HotelOps.
+  PENDING: { label: 'Chưa gửi (chỉ lưu tại Booking)', tone: 'warn' },
   ACKNOWLEDGED: { label: 'HotelOps đã nhận', tone: 'success' },
   FAILED: { label: 'Gửi lỗi', tone: 'danger' },
   RECEIVED: { label: 'Đã nhận', tone: 'success' },
@@ -108,7 +109,12 @@ export const EVENT_TYPE_LABEL: Record<BookingEventType, string> = {
   ROOM_STATUS: 'Trạng thái phòng',
 }
 
+/** Múi giờ nghiệp vụ của khách sạn; ngày giờ hiển thị không theo múi giờ trình duyệt. */
+export const BUSINESS_TIME_ZONE = 'Asia/Ho_Chi_Minh'
+
+/** @ears .sdd/features/booking-simulator/SPEC.md#NFR-011 */
 const dateTimeFormat = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: BUSINESS_TIME_ZONE,
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
@@ -125,9 +131,6 @@ export const formatDate = (value: string | null | undefined) => {
   const [y, m, d] = value.split('-')
   return `${d}/${m}/${y}`
 }
-
-/** Múi giờ nghiệp vụ của khách sạn; ngày nghiệp vụ không theo múi giờ trình duyệt. */
-export const BUSINESS_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
 const businessDateFormat = new Intl.DateTimeFormat('en-CA', {
   timeZone: BUSINESS_TIME_ZONE,

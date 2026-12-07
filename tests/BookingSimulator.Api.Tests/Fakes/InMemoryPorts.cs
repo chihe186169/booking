@@ -44,6 +44,15 @@ internal sealed class InMemoryRoomRepository : IRoomRepository
         Task.FromResult<IReadOnlyList<Room>>(Rooms.ToList());
 
     public Task<int> CountAsync(CancellationToken cancellationToken = default) => Task.FromResult(Rooms.Count);
+
+    public Task<IReadOnlyList<Room>> ListMappedForUpdateAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Room>>(Rooms.Where(room => room.IsFromHotelOps).ToList());
+
+    public Task AddAsync(Room room, CancellationToken cancellationToken = default)
+    {
+        Add(room);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class InMemoryBookingRepository : IBookingRepository
@@ -189,25 +198,14 @@ internal sealed class InMemoryUnitOfWork : IUnitOfWork
     public Task<T> ExecuteSerializableAsync<T>(
         Func<CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken = default) => operation(cancellationToken);
-}
 
-/// <summary>Cổng HotelOps viết tay cho unit test; không phải bằng chứng tích hợp thật.</summary>
-internal sealed class ScriptedHotelOpsClient : IHotelOpsClient
-{
-    public Queue<HotelOpsDeliveryResult> Responses { get; } = new();
+    /// <summary>Bộ nhớ không hoàn tác được; luồng có chạy thử được kiểm tra trên SQL Server cô lập.</summary>
+    public Task<T> DryRunAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Unit test không mô phỏng chạy thử rồi hoàn tác.");
 
-    public List<(string EventId, string Payload)> Calls { get; } = [];
-
-    public Task<HotelOpsDeliveryResult> SendBookingEventAsync(
-        string baseUrl,
-        string apiKeyRef,
-        string eventId,
-        string payloadJson,
-        CancellationToken cancellationToken = default)
+    public void DiscardChanges()
     {
-        Calls.Add((eventId, payloadJson));
-        return Task.FromResult(Responses.Count > 0
-            ? Responses.Dequeue()
-            : new HotelOpsDeliveryResult(false, "No scripted response"));
     }
 }

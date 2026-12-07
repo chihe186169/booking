@@ -46,7 +46,8 @@ export async function apiAvailable(request: APIRequestContext) {
 export function runIsolatedSql(query: string): void {
   const db = isolatedDb()
   if (!db) throw new Error('E2E_ISOLATED_DB không phải database BookingSimulatorDB_Test_*; từ chối chạy SQL.')
-  execFileSync('sqlcmd', ['-S', SQL_SERVER, '-E', '-C', '-d', db, '-b', '-Q', query], { stdio: 'pipe' })
+  // -I: bảng Rooms có index lọc nên SQL Server từ chối ghi khi QUOTED_IDENTIFIER tắt (mặc định của sqlcmd).
+  execFileSync('sqlcmd', ['-S', SQL_SERVER, '-E', '-C', '-I', '-d', db, '-b', '-Q', query], { stdio: 'pipe' })
 }
 
 export const roomTile = (page: Page, roomCode: string) =>

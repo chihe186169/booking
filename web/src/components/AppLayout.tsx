@@ -1,26 +1,26 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { ArrowLeftRight, BedDouble, CalendarRange, Hotel, PanelLeftClose, PanelLeftOpen, Settings2 } from 'lucide-react'
+import { BedDouble, CalendarRange, Hotel, PanelLeftClose, PanelLeftOpen, Settings2 } from 'lucide-react'
 import { useApp } from '../lib/app-context'
+import { connectionMeta } from '../lib/hotelops'
+import { TONE_STRIP } from '../lib/labels'
 
 const NAV = [
   { to: '/', label: 'Room Board', icon: BedDouble, end: true },
   { to: '/bookings', label: 'Bookings', icon: CalendarRange, end: false },
-  { to: '/integration', label: 'Integration Data', icon: ArrowLeftRight, end: false },
 ]
 
 function ModeIndicator({ compact = false }: { compact?: boolean }) {
-  const { setting, settingError, openSettings } = useApp()
+  const { setting, settingError, hotelOps, hotelOpsError, openSettings } = useApp()
+  const connection = setting?.mode === 'INTEGRATED' ? connectionMeta(hotelOps, hotelOpsError) : null
   const label = setting
-    ? setting.mode === 'INTEGRATED'
-      ? 'Tích hợp HotelOps'
-      : 'Chạy độc lập'
+    ? (connection?.label ?? 'Chạy độc lập')
     : settingError
       ? 'Mất kết nối API'
       : 'Đang tải…'
   const dot = setting
-    ? setting.mode === 'INTEGRATED'
-      ? 'bg-success'
+    ? connection
+      ? TONE_STRIP[connection.tone]
       : 'bg-warn'
     : settingError
       ? 'bg-danger'

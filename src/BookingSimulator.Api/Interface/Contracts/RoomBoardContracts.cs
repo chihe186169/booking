@@ -27,7 +27,12 @@ public sealed record RoomBoardItemResponse(
     DateTime? LastStatusAt,
     RoomBookingResponse? CurrentBooking,
     RoomBookingResponse? UpcomingBooking,
-    IReadOnlyList<string> AvailableActions);
+    IReadOnlyList<string> AvailableActions,
+    long? HotelOpsRoomId,
+    string? BranchName,
+    string? FloorName,
+    string? RoomTypeName,
+    string? CleaningStatus);
 
 public sealed record RoomBoardFilterResponse(
     string? SearchText,
@@ -78,7 +83,12 @@ public static class RoomBoardMapper
         item.LastStatusAt,
         ToResponse(item.CurrentBooking),
         ToResponse(item.UpcomingBooking),
-        item.AvailableActions.Select(action => action.ToString()).ToList());
+        item.AvailableActions.Select(action => action.ToString()).ToList(),
+        item.HotelOpsRoomId,
+        item.BranchName,
+        item.FloorName,
+        item.RoomTypeName,
+        item.CleaningStatus);
 
     private static RoomBookingResponse? ToResponse(RoomBookingSummary? booking) =>
         booking is null
@@ -99,7 +109,10 @@ public sealed record RoomCatalogRoomResponse(
     string BranchCode,
     int Floor,
     string RoomTypeCode,
-    int Capacity);
+    int Capacity,
+    string? BranchName,
+    string? FloorName,
+    string? RoomTypeName);
 
 public sealed record RoomCatalogRoomTypeResponse(string RoomTypeCode, int MaxCapacity);
 
@@ -133,7 +146,8 @@ public static class RoomAvailabilityMapper
         result.Branches,
         result.RoomTypes.Select(type => new RoomCatalogRoomTypeResponse(type.RoomTypeCode, type.MaxCapacity)).ToList(),
         result.Rooms.Select(room => new RoomCatalogRoomResponse(
-            room.RoomId, room.RoomCode, room.BranchCode, room.Floor, room.RoomTypeCode, room.Capacity)).ToList());
+            room.RoomId, room.RoomCode, room.BranchCode, room.Floor, room.RoomTypeCode, room.Capacity,
+            room.BranchName, room.FloorName, room.RoomTypeName)).ToList());
 
     public static RoomAvailabilityResponse ToResponse(this RoomAvailabilityResult result) => new(
         result.Mode.ToString(),

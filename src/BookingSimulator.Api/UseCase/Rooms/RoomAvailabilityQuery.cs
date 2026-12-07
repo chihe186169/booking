@@ -19,7 +19,10 @@ public sealed record RoomCatalogRoom(
     string BranchCode,
     int Floor,
     string RoomTypeCode,
-    int Capacity);
+    int Capacity,
+    string? BranchName = null,
+    string? FloorName = null,
+    string? RoomTypeName = null);
 
 public sealed record RoomCatalogRoomType(string RoomTypeCode, int MaxCapacity);
 
@@ -63,6 +66,7 @@ public sealed class RoomAvailabilityQuery(
     IRoomRepository roomRepository,
     IBookingRepository bookingRepository,
     IRoomRateProvider roomRateProvider,
+    IIntegrationSettingRepository integrationSettingRepository,
     IClock clock)
 {
     private static readonly RoomStatus[] ReservationStatuses =
@@ -78,7 +82,7 @@ public sealed class RoomAvailabilityQuery(
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-133</summary>
     public async Task<RoomCatalogResult> GetCatalogAsync(CancellationToken cancellationToken = default)
     {
-        var rooms = await roomRepository.ListAsync(cancellationToken);
+        var rooms = await ListForModeAsync(cancellationToken);
 
         var branches = rooms
             .Select(room => room.BranchCode)
@@ -97,7 +101,8 @@ public sealed class RoomAvailabilityQuery(
             .ThenBy(room => room.Floor)
             .ThenBy(room => room.RoomCode, StringComparer.OrdinalIgnoreCase)
             .Select(room => new RoomCatalogRoom(
-                room.RoomId, room.RoomCode, room.BranchCode, room.Floor, room.RoomTypeCode, room.Capacity))
+                room.RoomId, room.RoomCode, room.BranchCode, room.Floor, room.RoomTypeCode, room.Capacity,
+                room.BranchName, room.FloorName, room.RoomTypeName))
             .ToList();
 
         return new RoomCatalogResult(branches, types, items);
@@ -138,7 +143,7 @@ public sealed class RoomAvailabilityQuery(
         var to = checkOut.Value;
         var nights = to.DayNumber - from.DayNumber;
 
-        var rooms = await roomRepository.ListAsync(cancellationToken);
+        var rooms = await ListForModeAsync(cancellationToken);
         var bookings = await bookingRepository.ListAsync(cancellationToken);
         var occupiedRoomIds = bookings
             .Where(booking => booking.IsActive && from < booking.CheckOutDate && booking.CheckInDate < to)
@@ -168,6 +173,17 @@ public sealed class RoomAvailabilityQuery(
         }
 
         return new RoomAvailabilityResult(filter.Mode, from, to, nights, available);
+    }
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-195</summary>
+    private async Task<IReadOnlyList<Room>> ListForModeAsync(CancellationToken cancellationToken)
+    {
+        var integrated = (await integrationSettingRepository.GetAsync(cancellationToken))?.Mode
+            == IntegrationMode.INTEGRATED;
+
+        return (await roomRepository.ListAsync(cancellationToken))
+            .Where(room => room.IsFromHotelOps == integrated)
+            .ToList();
     }
 
     private static bool Matches(Room room, RoomAvailabilityFilter filter) =>

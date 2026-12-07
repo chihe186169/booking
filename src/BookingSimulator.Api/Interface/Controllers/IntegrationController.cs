@@ -1,8 +1,10 @@
+using BookingSimulator.Api.Domain;
 using BookingSimulator.Api.Domain.Enums;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BookingSimulator.Api.Interface.Contracts;
 using BookingSimulator.Api.Interface.Filters;
+using BookingSimulator.Api.Shared.Errors;
 using BookingSimulator.Api.UseCase.Integration;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,8 +14,9 @@ namespace BookingSimulator.Api.Interface.Controllers;
 [Route("api/integration")]
 public sealed class IntegrationController(
     IntegrationDataQuery integrationDataQuery,
-    RetryOutboundEventHandler retryOutboundEventHandler,
-    ApplyInboundRoomStatusHandler applyInboundRoomStatusHandler) : ControllerBase
+    ApplyInboundRoomStatusHandler applyInboundRoomStatusHandler,
+    HotelOpsMonitor hotelOpsMonitor,
+    BookingCommandService bookingCommandService) : ControllerBase
 {
     private static readonly JsonSerializerOptions PayloadJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -48,16 +51,45 @@ public sealed class IntegrationController(
         return Ok(evt.ToDetailResponse());
     }
 
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-077</summary>
-    [HttpPost("events/{eventId}/retry")]
-    [ProducesResponseType(typeof(RetryEventResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<RetryEventResponse>> RetryEvent(
-        string eventId,
-        CancellationToken cancellationToken)
-    {
-        var outcome = await retryOutboundEventHandler.ExecuteAsync(eventId, CancellationToken.None);
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-193</summary>
+    [HttpGet("hotelops/status")]
+    public async Task<ActionResult<HotelOpsStatusView>> GetHotelOpsStatus(CancellationToken cancellationToken) =>
+        Ok(await hotelOpsMonitor.GetStatusAsync(cancellationToken));
 
-        return Ok(new RetryEventResponse(eventId, outcome.Status, outcome.Error));
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-188</summary>
+    [HttpPost("hotelops/sync")]
+    public async Task<ActionResult<HotelOpsStatusView>> SyncHotelOps(CancellationToken cancellationToken) =>
+        Ok(await hotelOpsMonitor.SyncNowAsync(cancellationToken));
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-193</summary>
+    [HttpGet("operations")]
+    public async Task<ActionResult<IReadOnlyList<HotelOpsOperationView>>> ListOperations(
+        CancellationToken cancellationToken) =>
+        Ok(await hotelOpsMonitor.ListOperationsAsync(cancellationToken));
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-190</summary>
+    [HttpPost("operations/{operationId:guid}/resume")]
+    public async Task<IActionResult> ResumeOperation(Guid operationId)
+    {
+        await bookingCommandService.ResumeAsync(operationId, CancellationToken.None);
+
+        return NoContent();
+    }
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-190</summary>
+    [HttpPost("operations/{operationId:guid}/abandon")]
+    public async Task<IActionResult> AbandonOperation(Guid operationId, [FromBody] ResetRequest request)
+    {
+        if (!request.Confirm)
+        {
+            throw new DomainRuleException(
+                ErrorCodes.ValidationError,
+                "Cần xác nhận đã đối chiếu trên HotelOps (confirm = true).");
+        }
+
+        await bookingCommandService.AbandonAsync(operationId, CancellationToken.None);
+
+        return NoContent();
     }
 
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-054</summary>

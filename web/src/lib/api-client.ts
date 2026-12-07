@@ -66,14 +66,6 @@ export const RESERVATION_CHANNELS: BookingChannel[] = [
   'OTHER',
 ]
 export const BOOKING_STATUSES: BookingStatus[] = ['RESERVED', 'IN_HOUSE', 'CHECKED_OUT', 'CANCELLED']
-export const DELIVERY_STATUSES: DeliveryStatus[] = [
-  'PENDING',
-  'ACKNOWLEDGED',
-  'FAILED',
-  'RECEIVED',
-  'REJECTED',
-]
-
 export interface RoomBooking {
   bookingCode: string
   guestName: string
@@ -100,6 +92,12 @@ export interface Room {
   currentBooking: RoomBooking | null
   upcomingBooking: RoomBooking | null
   availableActions: RoomAction[]
+  // Chỉ có ở phòng đồng bộ từ HotelOps.
+  hotelOpsRoomId?: number | null
+  branchName?: string | null
+  floorName?: string | null
+  roomTypeName?: string | null
+  cleaningStatus?: string | null
 }
 
 export interface RoomBoardCounts {
@@ -134,7 +132,16 @@ export interface BookingListItem {
   note: string | null
   createdAt: string
   updatedAt: string
-  room: { roomId: number; roomCode: string; branchCode: string; floor: number; roomTypeCode: string }
+  room: {
+    roomId: number
+    roomCode: string
+    branchCode: string
+    floor: number
+    roomTypeCode: string
+    branchName?: string | null
+    floorName?: string | null
+    roomTypeName?: string | null
+  }
 }
 
 export interface BookingList {
@@ -235,7 +242,17 @@ export interface CheckInSupplementInput {
 export interface RoomCatalog {
   branches: string[]
   roomTypes: { roomTypeCode: string; maxCapacity: number }[]
-  rooms: { roomId: number; roomCode: string; branchCode: string; floor: number; roomTypeCode: string; capacity: number }[]
+  rooms: {
+    roomId: number
+    roomCode: string
+    branchCode: string
+    floor: number
+    roomTypeCode: string
+    capacity: number
+    branchName?: string | null
+    floorName?: string | null
+    roomTypeName?: string | null
+  }[]
 }
 
 export interface AvailableRoom {
@@ -275,32 +292,50 @@ export interface RoomMoveInput {
   reason?: string
 }
 
-export interface IntegrationEvent {
-  eventId: string
-  eventType: BookingEventType
-  direction: EventDirection
-  source: StatusSource
-  roomCode: string | null
-  turnoverNo: number | null
-  occurredAt: string
-  status: DeliveryStatus
-  attempts: number
+/** Trạng thái kết nối và đồng bộ với HotelOps ở chế độ tích hợp. */
+export interface HotelOpsStatus {
+  mode: IntegrationMode
+  hotelOpsBaseUrl: string
+  hasApiKey: boolean
   lastAttemptAt: string | null
+  lastSuccessAt: string | null
   lastError: string | null
-  canRetry: boolean
+  branches: { branchId: number; code: string; name: string }[]
+  warnings: string[]
 }
 
-export interface IntegrationEventList {
-  items: IntegrationEvent[]
-  total: number
+export type HotelOpsOperationKind = 'RESERVE' | 'CANCEL' | 'CHECK_IN' | 'WALK_IN' | 'CHECK_OUT' | 'MOVE' | 'CLOSE_LOCAL'
+export type HotelOpsOperationStatus = 'PENDING' | 'LOCAL_PENDING' | 'SUCCEEDED' | 'FAILED' | 'ABANDONED'
+
+/** Một lệnh gửi HotelOps: request, response và lỗi. Không chứa thông tin khách hay thông tin đăng nhập. */
+export interface HotelOpsStep {
+  action: string
+  roomId: number
+  targetRoomId: number | null
+  reason: string | null
+  operationKey: string
+  actorUserId: number | null
+  isCompensation: boolean
+  rowVersion: string | null
+  targetRowVersion: string | null
+  sentAt: string | null
+  outcome: string | null
+  errorCode: string | null
+  response: string | null
 }
 
-export type FieldClass = 'VERIFIED_FROM_REPORT' | 'SIMULATOR_PROPOSED' | 'NEW_INTEGRATION_CONTRACT'
-
-export interface IntegrationEventDetail {
-  event: IntegrationEvent
-  payload: unknown
-  fieldClassification: Record<string, FieldClass>
+export interface HotelOpsOperation {
+  operationId: string
+  kind: HotelOpsOperationKind
+  status: HotelOpsOperationStatus
+  bookingCode: string | null
+  branchCode: string
+  roomCode: string
+  targetRoomCode: string | null
+  lastError: string | null
+  createdAt: string
+  updatedAt: string
+  steps: HotelOpsStep[]
 }
 
 export interface IntegrationSetting {
@@ -347,6 +382,7 @@ const ERROR_TITLES: Record<string, string> = {
   UNAUTHORIZED: 'Không có quyền truy cập',
   HOTELOPS_UNREACHABLE: 'Không kết nối được HotelOps',
   HOTELOPS_REJECTED: 'HotelOps từ chối yêu cầu',
+  HOTELOPS_OPERATION_UNRESOLVED: 'Còn thao tác HotelOps chưa xác định kết quả',
   RESET_CONFIRMATION_REQUIRED: 'Cần xác nhận reset',
   INTERNAL_ERROR: 'Lỗi hệ thống Simulator',
   NETWORK_ERROR: 'Không kết nối được API Simulator',
@@ -432,6 +468,8 @@ export const api = {
     data<BookingCommandResult>(
       http.post(`/api/bookings/${encodeURIComponent(code)}/check-in`, supplement ? clean(supplement) : undefined),
     ),
+  closeDeparted: (code: string) =>
+    data<BookingCommandResult>(http.post(`/api/bookings/${encodeURIComponent(code)}/close-departed`)),
   checkOut: (code: string) =>
     data<BookingCommandResult>(http.post(`/api/bookings/${encodeURIComponent(code)}/check-out`)),
   cancel: (code: string) =>
@@ -439,15 +477,14 @@ export const api = {
   moveRoom: (code: string, input: RoomMoveInput) =>
     data<BookingCommandResult>(http.post(`/api/bookings/${encodeURIComponent(code)}/room-move`, input)),
 
-  events: (filter: { direction?: EventDirection; status?: DeliveryStatus } = {}) =>
-    data<IntegrationEventList>(http.get('/api/integration/events', { params: clean(filter) })),
-  event: (eventId: string, direction?: EventDirection) =>
-    data<IntegrationEventDetail>(
-      http.get(`/api/integration/events/${encodeURIComponent(eventId)}`, { params: clean({ direction }) }),
-    ),
-  retryEvent: (eventId: string) =>
-    data<{ eventId: string; status: DeliveryStatus; lastError: string | null }>(
-      http.post(`/api/integration/events/${encodeURIComponent(eventId)}/retry`),
+  hotelOpsStatus: () => data<HotelOpsStatus>(http.get('/api/integration/hotelops/status')),
+  hotelOpsSync: () => data<HotelOpsStatus>(http.post('/api/integration/hotelops/sync')),
+  hotelOpsOperations: () => data<HotelOpsOperation[]>(http.get('/api/integration/operations')),
+  resumeOperation: (operationId: string) =>
+    data<void>(http.post(`/api/integration/operations/${encodeURIComponent(operationId)}/resume`)),
+  abandonOperation: (operationId: string) =>
+    data<void>(
+      http.post(`/api/integration/operations/${encodeURIComponent(operationId)}/abandon`, { confirm: true }),
     ),
 
   mode: () => data<IntegrationSetting>(http.get('/api/simulation/mode')),

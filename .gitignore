@@ -25,3 +25,8 @@ test-results/
 # OS and editor noise
 .DS_Store
 Thumbs.db
+
+# Database backups and keys stay on the machine
+*.bak
+*.key
+*.pem

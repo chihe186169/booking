@@ -18,6 +18,8 @@ public sealed class BookingSimulatorDbContext(DbContextOptions<BookingSimulatorD
 
     public DbSet<IntegrationSetting> IntegrationSettings => Set<IntegrationSetting>();
 
+    public DbSet<HotelOpsOperation> HotelOpsOperations => Set<HotelOpsOperation>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BookingSimulatorDbContext).Assembly);

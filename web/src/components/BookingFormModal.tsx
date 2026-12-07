@@ -69,8 +69,11 @@ export function createInitialState(
   today: string,
   catalog: Pick<RoomCatalog, 'branches' | 'roomTypes' | 'rooms'>,
   initialRoom: string,
+  initialBranch = '',
 ): FormState {
-  const prefill = catalog.rooms.find((room) => room.roomCode === initialRoom)
+  const prefill = catalog.rooms.find(
+    (room) => room.roomCode === initialRoom && (!initialBranch || room.branchCode === initialBranch),
+  )
   return {
     guestName: '',
     guestPhone: '',
@@ -209,11 +212,13 @@ export function serverErrorField(error: Pick<ApiError, 'code' | 'message'>): Boo
 export function BookingFormModal({
   kind,
   initialRoom,
+  initialBranch,
   onClose,
   onCreated,
 }: {
   kind: BookingFormKind | null
   initialRoom: string
+  initialBranch: string
   onClose: () => void
   onCreated: (bookingCode: string) => void
 }) {
@@ -231,9 +236,10 @@ export function BookingFormModal({
     >
       {kind && (
         <BookingFormLoader
-          key={`${kind}:${initialRoom}`}
+          key={`${kind}:${initialBranch}:${initialRoom}`}
           kind={kind}
           initialRoom={initialRoom}
+          initialBranch={initialBranch}
           onClose={onClose}
           onCreated={onCreated}
         />
@@ -245,6 +251,7 @@ export function BookingFormModal({
 function BookingFormLoader(props: {
   kind: BookingFormKind
   initialRoom: string
+  initialBranch: string
   onClose: () => void
   onCreated: (bookingCode: string) => void
 }) {
@@ -258,19 +265,23 @@ function BookingFormLoader(props: {
 function BookingForm({
   kind,
   initialRoom,
+  initialBranch,
   catalog,
   onClose,
   onCreated,
 }: {
   kind: BookingFormKind
   initialRoom: string
+  initialBranch: string
   catalog: RoomCatalog
   onClose: () => void
   onCreated: (bookingCode: string) => void
 }) {
-  const { notify, refreshAll } = useApp()
+  const { notify, refreshAll, setting } = useApp()
   const today = todayIso()
-  const [state, setState] = useState<FormState>(() => createInitialState(kind, today, catalog, initialRoom))
+  const [state, setState] = useState<FormState>(() =>
+    createInitialState(kind, today, catalog, initialRoom, initialBranch),
+  )
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
@@ -304,7 +315,11 @@ function BookingForm({
   const roomOptions = availability.data?.rooms ?? []
   const selectedRoom = roomOptions.find((room) => room.roomCode === state.roomCode)
   const effectiveRoomCode = selectedRoom ? state.roomCode : ''
-  const capacity = catalog.rooms.find((room) => room.roomCode === effectiveRoomCode)?.capacity ?? null
+  const capacity =
+    catalog.rooms.find((room) => room.branchCode === state.branchCode && room.roomCode === effectiveRoomCode)
+      ?.capacity ?? null
+  const branchLabel = (code: string) => catalog.rooms.find((room) => room.branchCode === code)?.branchName ?? code
+  const typeLabel = (code: string) => catalog.rooms.find((room) => room.roomTypeCode === code)?.roomTypeName || code
   const expectedTotal = selectedRoom?.expectedTotal ?? null
 
   const errors = validateBookingForm({ ...values, roomCode: effectiveRoomCode }, isWalkIn ? 'WALK_IN' : 'RESERVATION', {
@@ -338,7 +353,7 @@ function BookingForm({
       const result = isWalkIn
         ? await api.walkIn(request as WalkInInput)
         : await api.createReservation(request as ReservationInput)
-      notify(describeCommandResult(isWalkIn ? 'Walk-in' : 'Đặt phòng', result))
+      notify(describeCommandResult(isWalkIn ? 'Walk-in' : 'Đặt phòng', result, setting?.mode))
       refreshAll()
       onCreated(result.bookingCode)
     } catch (err) {
@@ -480,7 +495,7 @@ function BookingForm({
                 >
                   {catalog.branches.map((branch) => (
                     <option key={branch} value={branch}>
-                      {branch}
+                      {branchLabel(branch)}
                     </option>
                   ))}
                 </select>
@@ -494,7 +509,7 @@ function BookingForm({
                 >
                   {roomTypes.map((type) => (
                     <option key={type.roomTypeCode} value={type.roomTypeCode}>
-                      {type.roomTypeCode} · tối đa {type.maxCapacity} khách
+                      {typeLabel(type.roomTypeCode)} · tối đa {type.maxCapacity} khách
                     </option>
                   ))}
                 </select>
@@ -569,7 +584,7 @@ function BookingForm({
               {availability.error && <InlineError error={availability.error} />}
               {noRooms && (
                 <p className="mt-1 text-xs text-warn" role="status">
-                  Không có phòng {state.roomTypeCode} trống tại {state.branchCode} cho khoảng ngày và số khách này.
+                  Không có phòng {typeLabel(state.roomTypeCode)} trống tại {branchLabel(state.branchCode)} cho khoảng ngày và số khách này.
                 </p>
               )}
             </Field>

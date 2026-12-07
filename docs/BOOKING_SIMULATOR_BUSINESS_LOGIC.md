@@ -6,6 +6,35 @@
 > **Phạm vi:** tài liệu chỉ mô tả hành vi **đã có trong code**. Chỗ SPEC, code, giao diện và test chưa khớp nhau được ghi riêng ở [Mục 11](#11-điểm-không-nhất-quán-chỉ-ghi-nhận-không-sửa); mục đó cũng ghi điểm nào đã được T025–T030 xử lý.
 > **Bảo mật:** tài liệu không chứa connection string hay API key; chỉ nêu **tên** khóa cấu hình.
 
+## 0. Tích hợp HotelOps (SPEC 4.0.0)
+
+Mục này mô tả chế độ `INTEGRATED` hiện tại và **thay thế** mọi đoạn phía dưới nói về gửi sự kiện outbound, nút Gửi lại (Retry) và callback inbound (các mục 1.4, 2.3, 2.9, 4.3, 5.10–5.12, 7.7, 7.8, 7.10, 8.4, 9.1, 9.4). Phần mô tả `STANDALONE` còn lại vẫn đúng, trừ việc không còn Retry. Yêu cầu chuẩn: FR-18 trong [SPEC.md](../.sdd/features/booking-simulator/SPEC.md).
+
+### 0.1. Nghiệp vụ
+
+- HotelOps là hệ thống chủ đạo về chi nhánh, tầng, phòng, loại phòng, sức chứa và trạng thái. Simulator gọi API tích hợp `/api/v2/pms` bằng khóa hệ thống, đọc trạng thái phòng mỗi 5 giây (`Integration:HotelOps:PollIntervalSeconds`), ánh xạ phòng theo ID HotelOps. Phòng Standalone cũ được giữ lại và ẩn.
+- Simulator không có đăng nhập, tài khoản nhân viên hay phân ca, và không phụ thuộc lễ tân nào đang trực. HotelOps ghi lịch sử thao tác với nguồn "Booking Simulator (PMS)".
+- Booking chỉ đổi khi HotelOps chấp nhận lệnh. Mất kết nối: báo lỗi, vẫn ở `INTEGRATED`, không tự chuyển sang `STANDALONE`.
+- Không còn màn hình Integration Data (SPEC 3.5.0). Trạng thái kết nối, đồng bộ và thao tác dở dang nằm trong hộp cài đặt (bấm trạng thái kết nối ở thanh trên); log và lịch sử vẫn lưu ở backend.
+- Lệnh không rõ kết quả không tự gửi lại. Hộp cài đặt có "Kiểm tra và hoàn tất" (dùng lại khóa thao tác cũ) và "Bỏ theo dõi".
+- Trả/chuyển phòng bị từ chối nếu HotelOps đã trả phòng đó sau lần booking này vào ở, để không tác động khách sau.
+- Chuyển phòng cần lý do tối thiểu 10 ký tự và chỉ nhận tình trạng phòng nguồn mà HotelOps hỗ trợ. Không sửa ngày đặt phòng.
+- Đơn giá `DEMO-STD` 500.000 và `DEMO-SUITE` 1.000.000 VNĐ/đêm là giá mô phỏng (cấu hình `RoomRates`), không gửi sang HotelOps.
+- Yêu cầu hỗ trợ khách chưa tích hợp.
+
+**Đối soát:** nếu phòng đã được trả trực tiếp trên HotelOps, booking ở Simulator vẫn là đang lưu trú và có cảnh báo trong hộp cài đặt. Mở booking, chọn **Đóng booking đã trả trên HotelOps**: Simulator đọc lại HotelOps, chỉ đóng khi lần ở đã kết thúc, không gửi lệnh và không đổi trạng thái phòng.
+
+### 0.2. Thiết lập một lần
+
+1. **Database:** database đã có dữ liệu không tự nâng schema. Backup trước, rồi chạy một lần với `Database__AutoMigrate=true`. Chưa áp migration `HotelOpsIntegration` thì bản API mới không đọc được database cũ.
+2. **Khóa tích hợp:** `start-integrated.ps1` tự gọi `scripts/set-hotelops-integration.ps1`. Script ghi `Integration:HotelOps:ApiKey` và `Integration:HotelOps:BaseUrl` (mặc định `http://127.0.0.1:5081`) vào User Secrets của Simulator, ghi `PmsIntegration:ApiKey` vào User Secrets của HotelOps, và bật `VITE_PMS_INTEGRATED` trong `frontend/.env.development.local` của HotelOps. Khóa không được in ra. Khóa đã có được dùng lại; hai khóa khác nhau thì dừng và không ghi gì; `-Rotate` đổi khóa cho cả hai.
+3. **Khởi động:** nhấp đúp `START.bat` (`STOP.bat`, `RESTART.bat`) hoặc chạy `pwsh -File scripts/start-integrated.ps1` (repository HotelOps nằm cạnh repository này, hoặc truyền `-HotelOpsRoot`). Script kiểm tra công cụ và SQL Server, cài dependencies còn thiếu, chuẩn bị database còn thiếu (README, mục "Chạy Booking Simulator cùng HotelOps trên máy mới"), rồi mở cả hai hệ thống (Booking http://localhost:5174, HotelOps http://localhost:5173); `-Restart` sau khi đổi code backend, `-Stop` để dừng. Script tắt tác vụ nền (tự kết ca, nhắc quá hạn, lịch bảo trì), email và AI của HotelOps. User Secrets chỉ nạp ở môi trường `Development`; môi trường khác đặt hai khóa bằng biến môi trường hoặc kho bí mật.
+4. **Chế độ:** có địa chỉ và khóa thì API tự chuyển sang `INTEGRATED` lúc khởi động. Mất kết nối không đổi chế độ. Còn cấu hình thì chế độ độc lập chọn bằng tay chỉ giữ đến lần khởi động sau.
+5. **Bảo mật:** ai có khóa đều đổi được trạng thái lưu trú của mọi chi nhánh. HTTP chỉ dùng cho loopback; qua mạng phải dùng HTTPS và không tắt kiểm tra chứng chỉ.
+6. **Sửa dữ liệu bằng `sqlcmd`:** sau migration, ghi vào bảng `Rooms` phải thêm cờ `-I` (index lọc yêu cầu `QUOTED_IDENTIFIER ON`), nếu không gặp lỗi `Msg 1934`.
+
+---
+
 ## Cách đọc nhanh
 
 | Bạn muốn biết | Xem mục |
@@ -614,6 +643,8 @@ Bằng chứng chạy thật trên DB test cô lập (T031): cả 4 nhánh PASS 
 
 ### 5.9. Integration Data (Dữ liệu trao đổi)
 
+> Từ SPEC 3.5.0 không còn màn hình này trên giao diện; API và dữ liệu mô tả dưới đây vẫn còn ở backend.
+
 | # | Mục | Nội dung |
 | :-: | :--- | :--- |
 | 1 | Mục đích | Xem mọi sự kiện gửi đi và nhận về, payload và nguồn gốc từng trường |
@@ -972,7 +1003,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[Integration Data: Simulation Panel] --> B{Mode = STANDALONE?}
+    A[Hộp cài đặt: Simulation Panel] --> B{Mode = STANDALONE?}
     B -- Không --> Z[DELIVERY_STATE_INVALID; UI ẩn panel]
     B -- Có --> C[Chọn phòng có trong bảng chuyển đổi 5.14]
     C --> D[Chọn đích hợp lệ cho trạng thái hiện tại]
@@ -1020,13 +1051,13 @@ flowchart TD
 
 ## 8. Giao diện theo màn hình
 
-Frontend: `web/src/`. Gọi API qua `web/src/lib/api-client.ts`. Routing trong `App.tsx`: `/` → Room Board, `/bookings` → Bookings, `/integration` → Integration Data; đường dẫn khác chuyển về `/`.
+Frontend: `web/src/`. Gọi API qua `web/src/lib/api-client.ts`. Routing trong `App.tsx`: `/` → Room Board, `/bookings` → Bookings; đường dẫn khác (kể cả `/integration`) chuyển về `/`.
 
 ### 8.1. Khung chung (`components/AppLayout.tsx`)
 
 | Thành phần | Mô tả | API |
 | :--- | :--- | :--- |
-| Thanh điều hướng | Room Board, Bookings, Integration Data | — |
+| Thanh điều hướng | Room Board, Bookings | — |
 | Nút chỉ báo chế độ | "Tích hợp HotelOps" (xanh), "Chạy độc lập" (vàng), "Mất kết nối API" (đỏ, khi tải chế độ lỗi), "Đang tải…". Bấm vào mở Settings | `GET /api/simulation/mode` |
 | Toast | Kết quả thao tác (`lib/command-result.ts`) | — |
 
@@ -1035,9 +1066,10 @@ Frontend: `web/src/`. Gọi API qua `web/src/lib/api-client.ts`. Routing trong `
 | Tình huống | Toast |
 | :--- | :--- |
 | `idempotent` | info: "{Thao tác}: đã thực hiện trước đó" |
-| `outboundStatus = FAILED` | error: "{Thao tác} thành công, gửi HotelOps lỗi" + lỗi + "Có thể gửi lại ở Integration Data." |
-| `ACKNOWLEDGED` | success: "… HotelOps đã nhận sự kiện." |
-| `PENDING` | success: "… Sự kiện chờ gửi (chạy độc lập)." |
+| `outboundStatus = FAILED` | error: "{Thao tác} thành công, gửi HotelOps lỗi" + lỗi + "Bấm trạng thái kết nối HotelOps để kiểm tra." |
+| `ACKNOWLEDGED` | success: "… HotelOps đã xác nhận." |
+| `PENDING`, chế độ độc lập | success: "… Chạy độc lập, không gửi HotelOps." |
+| `PENDING`, chế độ khác | info: "{Thao tác}: mới lưu ở Booking" (REQ-201) |
 
 ### 8.2. Room Board (`pages/RoomBoardPage.tsx`)
 
@@ -1133,7 +1165,9 @@ Booking dùng cho nút: CHECK_OUT/MOVE dùng booking IN_HOUSE; các nút khác d
 
 **Frontend so với backend:** điều kiện nút Nhận phòng ở drawer tự tính ở frontend nhưng cùng múi giờ Asia/Ho_Chi_Minh với backend. Backend vẫn là lớp chặn cuối (`CHECK_IN_DATE_INVALID`).
 
-### 8.4. Integration Data (`pages/IntegrationDataPage.tsx`)
+### 8.4. Integration Data (đã bỏ khỏi giao diện)
+
+> Trang `IntegrationDataPage.tsx` đã xóa theo SPEC 3.5.0. Mô phỏng nằm trong hộp cài đặt; bảng dưới đây chỉ còn giá trị tham chiếu API.
 
 | Thành phần | Chi tiết | Hiện / vô hiệu | API |
 | :--- | :--- | :--- | :--- |

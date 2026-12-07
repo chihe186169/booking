@@ -11,4 +11,15 @@ public interface IUnitOfWork
     Task<T> ExecuteSerializableAsync<T>(
         Func<CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Chạy <paramref name="operation"/> rồi hủy toàn bộ thay đổi: kiểm tra nghiệp vụ cục bộ trước khi gửi
+    /// lệnh sang HotelOps. Entity đã đọc trước đó không còn được theo dõi, phải đọc lại.
+    /// </summary>
+    Task<T> DryRunAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Bỏ mọi thay đổi chưa lưu, dùng sau khi một giao dịch thất bại.</summary>
+    void DiscardChanges();
 }

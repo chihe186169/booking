@@ -20,6 +20,7 @@ public static class ErrorCodes
     public const string Unauthorized = "UNAUTHORIZED";
     public const string HotelOpsUnreachable = "HOTELOPS_UNREACHABLE";
     public const string HotelOpsRejected = "HOTELOPS_REJECTED";
+    public const string HotelOpsOperationUnresolved = "HOTELOPS_OPERATION_UNRESOLVED";
     public const string ResetConfirmationRequired = "RESET_CONFIRMATION_REQUIRED";
     public const string CheckInDateInvalid = "CHECK_IN_DATE_INVALID";
     public const string RoomStateConflict = "ROOM_STATE_CONFLICT";

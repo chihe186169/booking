@@ -34,8 +34,73 @@ public sealed class Room
 
     public byte[] RowVersion { get; private set; } = [];
 
+    /// <summary>ID phòng bên HotelOps; null nghĩa là phòng của riêng Simulator (chế độ Standalone).</summary>
+    public long? HotelOpsRoomId { get; private set; }
+
+    public long? HotelOpsBranchId { get; private set; }
+
+    public string? BranchName { get; private set; }
+
+    public string? FloorName { get; private set; }
+
+    public string? RoomTypeName { get; private set; }
+
+    public string? CleaningStatus { get; private set; }
+
+    public bool IsFromHotelOps => HotelOpsRoomId is not null;
+
     private Room()
     {
+    }
+
+    public static Room CreateFromHotelOps(HotelOpsRoomState state, DateTime now)
+    {
+        var room = new Room
+        {
+            HotelOpsRoomId = state.HotelOpsRoomId,
+            LastStatusSource = StatusSource.HOTELOPS,
+            LastStatusAt = now,
+        };
+        room.ApplyHotelOpsState(state, now);
+        return room;
+    }
+
+    /// <summary>
+    /// Ghi đè danh mục và trạng thái phòng theo HotelOps. Không đổi trạng thái booking; phòng không còn
+    /// RESERVED/OCCUPIED thì gỡ liên kết giữ phòng.
+    /// </summary>
+    /// <remarks>@ears .sdd/features/booking-simulator/SPEC.md#REQ-185</remarks>
+    public void ApplyHotelOpsState(HotelOpsRoomState state, DateTime now)
+    {
+        var changed = Status != state.Status
+            || IsBlocked != state.IsBlocked
+            || TurnoverNo != state.TurnoverNo
+            || CleaningStatus != state.CleaningStatus;
+
+        HotelOpsBranchId = state.HotelOpsBranchId;
+        BranchCode = state.BranchCode;
+        BranchName = state.BranchName;
+        RoomCode = state.RoomCode;
+        Floor = state.Floor;
+        FloorName = state.FloorName;
+        RoomTypeCode = state.RoomTypeCode;
+        RoomTypeName = state.RoomTypeName;
+        Capacity = state.Capacity;
+        Status = state.Status;
+        IsBlocked = state.IsBlocked;
+        TurnoverNo = state.TurnoverNo;
+        CleaningStatus = state.CleaningStatus;
+
+        if (state.Status is not (RoomStatus.RESERVED or RoomStatus.OCCUPIED))
+        {
+            CurrentBookingId = null;
+        }
+
+        if (changed)
+        {
+            LastStatusSource = StatusSource.HOTELOPS;
+            LastStatusAt = now;
+        }
     }
 
     public static Room Create(

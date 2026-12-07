@@ -18,8 +18,7 @@ public sealed record IntegrationEventItemResponse(
     DeliveryStatus Status,
     int Attempts,
     DateTime? LastAttemptAt,
-    string? LastError,
-    bool CanRetry);
+    string? LastError);
 
 public sealed record IntegrationEventListResponse(
     IReadOnlyList<IntegrationEventItemResponse> Items,
@@ -29,11 +28,6 @@ public sealed record IntegrationEventDetailResponse(
     IntegrationEventItemResponse Event,
     JsonElement Payload,
     IReadOnlyDictionary<string, string> FieldClassification);
-
-public sealed record RetryEventResponse(
-    string EventId,
-    DeliveryStatus Status,
-    string? LastError);
 
 public static class IntegrationMapper
 {
@@ -48,8 +42,7 @@ public static class IntegrationMapper
         evt.Status,
         evt.Attempts,
         evt.LastAttemptAt,
-        evt.LastError,
-        evt.CanRetry);
+        evt.LastError);
 
     public static IntegrationEventListResponse ToResponse(this IReadOnlyList<BookingEvent> events) => new(
         events.Select(ToItemResponse).ToList(),

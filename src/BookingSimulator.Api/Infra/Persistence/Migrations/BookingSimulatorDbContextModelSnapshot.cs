@@ -200,6 +200,70 @@ namespace BookingSimulator.Api.Infra.Persistence.Migrations
                     b.ToTable("BookingEvents", (string)null);
                 });
 
+            modelBuilder.Entity("BookingSimulator.Api.Domain.Entities.HotelOpsOperation", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BookingCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("BranchCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("CommandJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("RoomCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TargetRoomCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int?>("TargetRoomId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("HotelOpsOperations", (string)null);
+                });
+
             modelBuilder.Entity("BookingSimulator.Api.Domain.Entities.InboundReceipt", b =>
                 {
                     b.Property<string>("EventId")
@@ -276,14 +340,32 @@ namespace BookingSimulator.Api.Infra.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("BranchName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int>("Capacity")
                         .HasColumnType("int");
+
+                    b.Property<string>("CleaningStatus")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<int?>("CurrentBookingId")
                         .HasColumnType("int");
 
                     b.Property<int>("Floor")
                         .HasColumnType("int");
+
+                    b.Property<string>("FloorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<long?>("HotelOpsBranchId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("HotelOpsRoomId")
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("IsBlocked")
                         .HasColumnType("bit");
@@ -306,6 +388,10 @@ namespace BookingSimulator.Api.Infra.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("RoomTypeName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -321,6 +407,10 @@ namespace BookingSimulator.Api.Infra.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("RoomId");
+
+                    b.HasIndex("HotelOpsRoomId")
+                        .IsUnique()
+                        .HasFilter("[HotelOpsRoomId] IS NOT NULL");
 
                     b.HasIndex("BranchCode", "RoomCode")
                         .IsUnique();

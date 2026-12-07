@@ -33,7 +33,9 @@ public class SimulationTests
         Assert.Equal("PASSED", payload.RootElement.GetProperty("inspectionResult").GetString());
         Assert.Equal(BookingStatus.IN_HOUSE, world.BookingOf(second).Status);
         Assert.Equal(RoomStatus.OCCUPIED, world.RoomOf("101").Status);
-        Assert.Empty(world.HotelOps.Calls);
+        Assert.All(
+            world.Events.Events.Where(evt => evt.Direction == EventDirection.OUTBOUND),
+            evt => Assert.Equal(0, evt.Attempts));
     }
 
     [Fact]
@@ -108,6 +110,37 @@ public class SimulationTests
 
         Assert.Equal(ErrorCodes.ValidationError, error);
         Assert.Equal(IntegrationMode.STANDALONE, world.Settings.Setting!.Mode);
+    }
+
+    [Fact]
+    public async Task Configured_connection_switches_to_integrated_once_and_then_leaves_it_alone()
+    {
+        var world = new TestWorld();
+        world.UseMode(IntegrationMode.STANDALONE);
+
+        Assert.True(await world.Mode.ActivateConfiguredIntegrationAsync("http://127.0.0.1:5081/", hasApiKey: true));
+        Assert.True(await world.Mode.ActivateConfiguredIntegrationAsync("http://127.0.0.1:5081", hasApiKey: true));
+
+        Assert.Equal(IntegrationMode.INTEGRATED, world.Settings.Setting!.Mode);
+        Assert.Equal("http://127.0.0.1:5081", world.Settings.Setting.HotelOpsBaseUrl);
+        Assert.Equal(1, world.UnitOfWork.SaveCount);
+    }
+
+    [Theory]
+    [InlineData(IntegrationMode.STANDALONE, null, true)]
+    [InlineData(IntegrationMode.STANDALONE, "hotelops.local", true)]
+    [InlineData(IntegrationMode.STANDALONE, "http://127.0.0.1:5081", false)]
+    [InlineData(IntegrationMode.INTEGRATED, null, false)]
+    public async Task Incomplete_connection_configuration_never_changes_the_saved_mode(
+        IntegrationMode saved, string? url, bool hasApiKey)
+    {
+        var world = new TestWorld();
+        world.UseMode(saved);
+
+        Assert.False(await world.Mode.ActivateConfiguredIntegrationAsync(url, hasApiKey));
+
+        Assert.Equal(saved, world.Settings.Setting!.Mode);
+        Assert.Equal(0, world.UnitOfWork.SaveCount);
     }
 
     [Fact]

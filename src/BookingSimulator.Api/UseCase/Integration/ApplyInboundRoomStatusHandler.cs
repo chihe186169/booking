@@ -168,6 +168,13 @@ public sealed class ApplyInboundRoomStatusHandler(
                 $"Không có phòng {command.RoomCode} thuộc chi nhánh {command.BranchCode}.");
         }
 
+        if (room.IsFromHotelOps)
+        {
+            return new DomainRuleException(
+                ErrorCodes.RoomStateConflict,
+                $"Phòng {room.RoomCode} đồng bộ trực tiếp từ HotelOps, không nhận trạng thái đẩy vào.");
+        }
+
         if (command.TurnoverNo < room.TurnoverNo)
         {
             return new DomainRuleException(

@@ -27,4 +27,13 @@ public sealed class RoomRepository(BookingSimulatorDbContext db) : IRoomReposito
 
     public Task<int> CountAsync(CancellationToken cancellationToken = default) =>
         db.Rooms.CountAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Room>> ListMappedForUpdateAsync(
+        CancellationToken cancellationToken = default) =>
+        await db.Rooms
+            .Where(room => room.HotelOpsRoomId != null)
+            .ToListAsync(cancellationToken);
+
+    public async Task AddAsync(Room room, CancellationToken cancellationToken = default) =>
+        await db.Rooms.AddAsync(room, cancellationToken);
 }

@@ -136,7 +136,9 @@ public sealed class BookingInformationMigrationTests : IAsyncLifetime
         Assert.Equal(before, await SnapshotAsync(_restoredName));
         await using var restored = NewContext(_restoredName);
         var pending = (await restored.Database.GetPendingMigrationsAsync()).ToList();
-        Assert.Equal(["20261206034011_BookingInformation"], pending.Select(m => m).ToList());
+        Assert.Equal(
+            new List<string> { "20261206034011_BookingInformation", "20261207074824_HotelOpsIntegration" },
+            pending);
         Assert.Equal(
             0,
             await restored.Database.SqlQueryRaw<int>(

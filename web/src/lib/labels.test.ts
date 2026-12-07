@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { BOOKING_CHANNEL_LABEL, formatVnd, todayIso } from './labels'
+import { BOOKING_CHANNEL_LABEL, formatDateTime, formatVnd, todayIso } from './labels'
 import { RESERVATION_CHANNELS } from './api-client'
+
+describe('formatDateTime (Asia/Ho_Chi_Minh)', () => {
+  it('đổi mốc UTC sang giờ Việt Nam, không theo múi giờ máy', () => {
+    const text = formatDateTime('2026-12-06T17:30:00Z')
+    expect(text).toContain('00:30')
+    expect(text).toContain('07/12/2026')
+  })
+})
 
 describe('todayIso (Asia/Ho_Chi_Minh)', () => {
   it('rolls to the next Vietnam day after 17:00 UTC', () => {

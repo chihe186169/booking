@@ -3,8 +3,8 @@
 | Trường | Giá trị |
 | :--- | :--- |
 | Feature | `booking-simulator` |
-| Version | `3.2.0` |
-| Status | `DRAFT` — Human cho phép thực thi đợt A không cần duyệt riêng (2026-12-06); T057 `[x]`, T058 `[x]` (Human nghiệm thu đợt A), T059 `[x]` code+test, T060 `[x]` (Human nghiệm thu đợt B 2026-12-07); T061 trở đi chưa triển khai |
+| Version | `4.0.0` |
+| Status | `DRAFT` — Nhóm 11 (T074..T079) thực thi theo phạm vi Human duyệt 2026-12-07 (SPEC 3.4.0 / PLAN 3.4.0): T074..T077 `[x]`; T078, T079 còn mở (xem bằng chứng ở Nhóm 11); Human cho phép thực thi đợt A không cần duyệt riêng (2026-12-06); T057 `[x]`, T058 `[x]` (Human nghiệm thu đợt A), T059 `[x]` code+test, T060 `[x]` (Human nghiệm thu đợt B 2026-12-07); T061 trở đi chưa triển khai |
 | Nguồn | `PLAN.md` v3.2.0 `APPROVED` (delta §18, §18.10); `SPEC.md` v3.2.0 `APPROVED & LOCKED` (traceability: REQ-144..184 → PLAN §18 → T057..T071; T032..T042 giữ nguyên) |
 | Architecture Profile | `.sdd/architecture-profile.md` v1.2.0 `APPROVED` |
 | Ownership / Execution | `solo` / `direct` |
@@ -938,6 +938,39 @@ Bốn đợt A→B→C→D; mỗi đợt dừng ở Human Checkpoint (Human ki�
 - Profile binding and exact verification command: chín command của profile
 - Scope category: business-data migration, documentation
 - Shared contract and sync-back: `/sdd-trace`, `/sdd-sync`
+
+## Nhóm 11 — Tích hợp HotelOps (SPEC 3.5.0 / PLAN §19)
+
+Owner: Agent (direct). Phạm vi file theo PLAN §19. Command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo`; tại `web/`: `npm run typecheck`, `lint`, `test`, `build`, `test:e2e` (DB cô lập). Sync-back: `/sdd-trace`, `/sdd-sync`. Post-code review: required. `[x]` chỉ khi có kết quả chạy.
+
+| Task | Nội dung | REQ / AC | Phụ thuộc | Checkpoint | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| T074 | Đồng bộ Master Data, trạng thái theo ID; polling; xác thực và ca lễ tân | REQ-185..188, 194 / AC-121, 122 | — | — | `[x]` E1, E2, E5 |
+| T075 | Giữ phòng, hủy, check-in, walk-in, check-out, chuyển phòng; nhật ký thao tác | REQ-189..192, 195, 196, 199 / AC-123..127, 129, 134 | T074 | — | `[x]` E1, E2, E7 (AC-125, 126, 134 chỉ bằng gateway giả) |
+| T076 | API và giao diện Integration Data, giá mô phỏng | REQ-193, 197 / AC-130, 131 | T075 | — | `[x]` E1, E2, E3 |
+| T077 | Migration additive, guard khởi động, backup và diễn tập trên bản sao | REQ-198 / AC-132 | T075 | Human Migration Gate | `[x]` E4, E8; Human duyệt có điều kiện 2026-12-07 |
+| T078 | Kiểm thử hai chiều trên DB cô lập và regression Standalone | AC-121..129, 133 | T076, T077 | — | `[ ]` đã chạy E1, E2, E5, E7; AC-133 (yêu cầu hỗ trợ khách) `BLOCKED` |
+| T079 | Áp migration thật, kết nối HotelOps dev | — | T078 | Human cho phép (migration và ghi dữ liệu) | `[x]` E8, E10, E11 |
+| T080 | Mặc định `INTEGRATED` khi đã cấu hình, thông báo đúng kết quả, bỏ màn hình Integration Data, tên chi nhánh/tầng/loại phòng đã đồng bộ, script nhập tài khoản | REQ-075..080, 193, 200, 201 / AC-135..137 | T076 | — | `[x]` E9 (AC-135, 136 chỉ bằng test; chưa chạy với HotelOps dev) |
+| T081 | HotelOps: xác thực API Key, API `/api/v2/pms`, ghi nguồn PMS | REQ-202 / AC-139, AC-140 | T080 | — | `[x]` E10 |
+| T082 | Simulator: dùng API Key, bỏ tài khoản và ca; script cấu hình một lần | REQ-063, 187..189, 200, 202 / AC-124, AC-135 | T081 | — | `[x]` E10 |
+| T083 | Kiểm thử cặp database cô lập và bật trên máy dev | AC-138..AC-141 | T082 | — | `[x]` E10 |
+
+Bằng chứng (2026-12-07):
+
+- **E1 — hai chiều thật**, Simulator ↔ bản sao HotelOps cô lập: đạt đồng bộ 96 phòng theo ID (giữ 10 phòng cũ), giữ/hủy/check-in/walk-in/check-out/chuyển phòng, gửi lặp không tạo trùng, đổi trạng thái trực tiếp trên HotelOps, thiếu ca lễ tân, HotelOps tắt rồi bật lại, chặn trả phòng của lần ở đã kết thúc; không có mật khẩu/token trong response, log, database, diff. Đợt này chưa kiểm dọn phòng, nghiệm thu, bảo trì (bổ sung ở E5); yêu cầu hỗ trợ khách `BLOCKED` (AC-133).
+- **E2 — regression:** `dotnet test` 260 đạt, 0 lỗi, 1 skip; typecheck, lint (còn warning), Vitest 61/61, build đạt; Playwright `STANDALONE` 13/13 trên DB cô lập; `HotelOps.Compact.Tests` 372 đạt, 0 lỗi, 116 skip (cần DB riêng, không tính đạt).
+- **E3 — giao diện `INTEGRATED`:** Agent mở Integration Data và Room Board trên trình duyệt, 0 lỗi console; chưa có Human nghiệm thu, chưa có test tự động riêng cho panel kết nối.
+- **E4 — diễn tập migration:** backup database thật, áp `HotelOpsIntegration` trên bản sao, checksum dữ liệu không đổi; database thật vẫn 4 migration.
+- **E5 — dọn phòng, nghiệm thu, bảo trì** trên bản sao cô lập: dọn → nghiệm thu không đạt → làm lại → đạt (`DIRTY` → `CLEANING` → `INSPECTION` → `DIRTY` → `READY`); báo hỏng an toàn → sửa → nghiệm thu không đạt → sửa lại → đạt: Simulator giữ `MAINTENANCE`, từ chối walk-in (409 `ROOM_BLOCKED`), chỉ về `READY` khi Operations Manager mở khóa. Cập nhật qua polling không bấm đồng bộ: 3,1 s và 5,2 s. Sửa lỗi phát hiện khi kiểm: gateway đăng nhập lại mỗi lần thử lại gây 429; sau sửa `dotnet test` 261 đạt, 0 lỗi, 1 skip.
+- **E6 — giao diện HotelOps** (`VITE_PMS_INTEGRATED=true`, mặc định tắt): ẩn giữ, hủy giữ, check-in, check-out, chuyển phòng; backend HotelOps không đổi. Test trình duyệt với API giả đạt; typecheck đạt. `compact-reception-rooms.mjs` lỗi sẵn từ trước (lỗi y hệt trên HEAD sạch).
+- **E7 — đóng booking đã trả trên HotelOps, giờ UTC+7, regression:** `dotnet build` 0 warning; `dotnet test` 266 đạt, 0 lỗi, 1 skip; typecheck đạt, lint chỉ còn warning, Vitest 62/62, build đạt; Playwright `STANDALONE` 13/13 trên DB cô lập (đã xóa DB sau khi chạy).
+- **E8 — migration thật:** diễn tập lại trên bản sao (áp → `Down` → áp: dữ liệu không đổi, schema sau `Down` trùng schema cũ). `BookingSimulatorDB`: backup COPY_ONLY/CHECKSUM `BookingSimulatorDB-pre-hotelops-20261207-172356.bak`, `RESTORE VERIFYONLY` đạt; áp `HotelOpsIntegration`; số dòng và SHA-256 của 6 bảng cũ không đổi; CHECKDB, CHECKCONSTRAINTS sạch. Booking chạy `STANDALONE` sau migration.
+- **E9 — theo REVISE nghiệm thu (SPEC 3.5.0):** `dotnet build` 0 warning; `dotnet test` 271 đạt, 0 lỗi, 1 skip; typecheck đạt, lint chỉ còn warning, Vitest 69/69, build đạt; Playwright `STANDALONE` 13/13 trên DB cô lập. Đã backup `BookingSimulatorDB-pre-catalog-sync-20261207-175257.bak` (đã kiểm tra) trước lần đồng bộ danh mục đầu tiên. Chưa đồng bộ danh mục dev vì chưa có tài khoản.
+
+**E10 (2026-12-07, SPEC 4.0.0).** Lệnh T081: `dotnet test HotelOps.slnx` — 381 đạt, 116 bỏ qua (cần database riêng), 0 lỗi. Lệnh T082: `dotnet test BookingSimulator.slnx` — 273 đạt, 1 bỏ qua; `npm run typecheck`, `lint` (chỉ cảnh báo có sẵn), `test` (69 đạt), `build`, `test:e2e` (13/13, database test cô lập). T083 trên bản sao: 2 chi nhánh 96 phòng; tắt mọi ca, thu hồi mọi phiên vẫn đặt/hủy/nhận/chuyển/trả/walk-in khớp; khóa sai bị 401, khóa đúng không gọi được API khác; mất kết nối trả 502 và tự phục hồi; dọn, nghiệm thu, bảo trì tự đồng bộ. Fixture trên bản sao có chỉnh bằng SQL (tạm tắt trigger ca và phạm vi tầng rồi bật lại, dời ca một nhân viên buồng phòng, đóng một phiếu sửa tạo nhầm). Máy dev: backup `BookingSimulatorDB`, chạy script cấu hình, `INTEGRATED`, 96/96 phòng ánh xạ; số phòng, sự kiện, audit và tài khoản của HotelOps dev không đổi.
+
+**E11 (2026-12-07, Human cho phép ghi HotelOps dev).** Backup và `RESTORE VERIFYONLY` cả hai database; chạy `scripts/start-integrated.ps1 -Restart`. Chi nhánh Bùi Viện: walk-in 806, chuyển 806 sang 805, trả 805 từ web Simulator; sau mỗi bước web Simulator, web HotelOps (Human tự đăng nhập lễ tân) và hai database khớp, web HotelOps tự cập nhật không tải lại. Năm bản ghi audit PMS không có người thực hiện; `room_events` không đổi. Hai phòng giữ trạng thái chờ dọn để nghiệm thu vệ sinh.
 
 ## Dependencies tóm tắt
 

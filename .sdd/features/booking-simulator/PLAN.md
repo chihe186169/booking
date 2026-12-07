@@ -4,9 +4,9 @@
 | :--- | :--- |
 | Feature | `booking-simulator` |
 | Artifact | `PLAN.md` |
-| Version | `3.2.0` |
+| Version | `4.0.0` |
 | Status | `APPROVED` |
-| Spec nguồn | `.sdd/features/booking-simulator/SPEC.md` v3.2.0 `APPROVED & LOCKED` (v3.1.0 duyệt 2026-12-06T19:19:18+07:00; bản chụp `history/SPEC-v3.1.0-approved.md`) |
+| Spec nguồn | `.sdd/features/booking-simulator/SPEC.md` v3.3.0 `APPROVED & LOCKED` (v3.1.0 duyệt 2026-12-06T19:19:18+07:00; bản chụp `history/SPEC-v3.1.0-approved.md`) |
 | Architecture Profile | `.sdd/architecture-profile.md` v1.2.0 `APPROVED` (2026-12-05T23:47:10+07:00) |
 | Depth | `DETAILED` — kế thừa từ `CONTEXT.md`/`SPEC.md`, không đổi |
 | Risk posture | `elevated` — kế thừa |
@@ -744,7 +744,46 @@ Chỉ frontend; không đổi API, payload, database, integration contract; khô
 
 **Consistency map:** REQ-166, 167 → `MovePanel`, `labels.ts` → AC-094, 095; REQ-182 → `BookingDetailPage`, `BookingsPage`, `RoomBoardPage`, `App.tsx` → AC-118, 119; REQ-183, REQ-184 → `AppLayout` → AC-120. **Thứ tự:** thuộc đợt B (không Gate). **Rủi ro R23:** liên kết/E2E cũ trỏ tới hộp thoại booking — giảm thiểu bằng chuyển hướng tương thích và cập nhật E2E.
 
+## 19. Delta v3.3.0 (SPEC 3.3.0 — tích hợp HotelOps qua API thực tế)
+
+Thay §5.7, §5.8 (retry) và phần outbound client ở `INTEGRATED`. Giữ monolith và binding hiện có; không thêm package ngoài `UserSecretsId` của SDK. Quyết định: `hotelops-integration-delta.md`.
+
+| Layer | Thành phần | Trách nhiệm | REQ |
+| :--- | :--- | :--- | :--- |
+| Domain | `HotelOpsRoomState`, `HotelOpsOperation`, cột mapping trên `Room` | Ánh xạ trạng thái; nhật ký thao tác | 185, 186, 190 |
+| UseCase | Port `IHotelOpsGateway`; `BookingCommandService`; `HotelOpsSyncService`; `HotelOpsMonitor` | HotelOps trước, lưu sau; đồng bộ; theo dõi | 185..193, 195 |
+| Infra | `HotelOpsGateway`, `HotelOpsPoller`, repository thao tác, `RoomRateOptions`, `SimulationResetStore` | Client `/api/v2`, polling, giá mô phỏng, reset | 188, 194, 196, 197 |
+| Interface | `IntegrationController`, `BookingsController`, contracts | API §10.6 | 193 |
+| Host | `Program.cs` | Chặn tự migrate database đã có schema | 198 |
+| Web | `HotelOpsPanel`, `lib/hotelops.ts`, Integration Data, Room Board, form booking, chi tiết booking, Settings | Chọn chi nhánh, trạng thái kết nối, lịch sử thao tác, giới hạn Room Move | 192..195 |
+
+**Dữ liệu:** một migration additive (cột nullable trên bảng hiện có, bảng thao tác mới, unique index có lọc trên `HotelOpsRoomId`). **Rollback:** restore backup COPY_ONLY. **Gate:** diễn tập trên bản sao cô lập; không áp lên `BookingSimulatorDB` trước khi Human duyệt.
+
+**State-change:** persistence schema, public API nội bộ, room state transition, mutation trên HotelOps, cấu hình bí mật (User Secrets).
+
+**Kiểm thử:** xUnit (gateway giả, chỉ chứng minh logic Simulator); Vitest, build, E2E Standalone trên DB cô lập; kiểm thử hai chiều với HotelOps chạy trên bản sao database tại `http://localhost:7444`. Kịch bản cần tài khoản giám sát hoặc buồng phòng ghi `BLOCKED` nếu chưa được cấp. AC-121..AC-133.
+
+**Rủi ro:** thao tác dở dang chặn phòng cho tới khi người vận hành xử lý; thiếu ca lễ tân thì chỉ xem; khóa tài khoản HotelOps nếu thử đăng nhập lặp (đã chặn retry); giá phòng là giả định.
+
+**Bổ sung v3.4.0 (REQ-199 / AC-134):** `BookingCommandService.CloseDepartedStayAsync` và `POST /api/bookings/{bookingCode}/close-departed` đóng booking ở Simulator sau khi đọc trạng thái hiện tại của HotelOps, không gửi lệnh; loại thao tác `CLOSE_LOCAL` lưu trong cột chuỗi sẵn có, không đổi schema. Thời gian trả về API kèm `Z` (`UtcDateTimeJsonConverter`), giao diện hiển thị theo `Asia/Ho_Chi_Minh` (NFR-011).
+
+**Delta v3.5.0 (REQ-200, REQ-201, REQ-075..080, REQ-193):** `SimulationModeService.ActivateConfiguredIntegrationAsync` chạy lúc khởi động (địa chỉ và tài khoản trong User Secrets, bỏ qua DB kiểm thử); `describeCommandResult` nhận chế độ hiện tại; bỏ route và trang Integration Data, chuyển trạng thái kết nối, thao tác chưa rõ kết quả và mô phỏng vào hộp cài đặt; Room Board cảnh báo mất đồng bộ; `scripts/set-hotelops-accounts.ps1`. Thay phần Integration Data trong bảng trên. Không đổi schema, API tích hợp hay HotelOps.
+
+## 20. Delta v4.0.0 (SPEC 4.0.0 — xác thực hệ thống PMS thay tài khoản lễ tân)
+
+Thay phần xác thực và kiểm tra ca của §19; đồng bộ, nhật ký thao tác, đối soát và giao diện giữ nguyên.
+
+- **Simulator:** gateway gửi header `X-Pms-Api-Key` tới `/api/v2/pms`, không đăng nhập, không theo redirect; bỏ cấu hình tài khoản, phiên và điều kiện ca; `scripts/set-hotelops-integration.ps1` thay script nhập tài khoản; web dev cố định cổng 5174.
+- **HotelOps (repository riêng):** scheme xác thực API Key chỉ cho `PmsController`; `RoomService.Pms.cs` dùng lại quy tắc trạng thái phòng, ghi audit log với actor trống; hàng chờ dọn, lịch sử phòng và báo cáo sự kiện đọc thêm nguồn PMS.
+- **Schema:** không đổi ở cả hai bên.
+- **Kiểm chứng:** test hai repository, cặp database cô lập cho AC-138..AC-141, rồi mới kết nối đọc HotelOps dev.
+- **Rollback:** xóa `PmsIntegration:ApiKey` để tắt API tích hợp; hoàn tác code hai repository. Bản ghi audit PMS giữ lại.
+
 ## Change Impact Record
+
+- Changed intent (v3.5.0): theo REVISE nghiệm thu của Human 2026-12-07. Downstream: `TASKS.md` T080; kiểm chứng E9.
+
+- Changed intent (v3.3.0): thêm §19 theo SPEC 3.3.0; retry outbound và client contract đề xuất bị thay thế. Downstream: `TASKS.md` Nhóm 11; follow-up: Migration Gate.
 
 - Changed intent, requirement, architecture, or task assumption: đồng bộ Plan với SPEC 3.2.0 — trang chi tiết booking hai cột (REQ-182), bốn lựa chọn tình trạng phòng nguồn (REQ-166, REQ-167, REQ-161), thanh bên thu gọn (REQ-183). Thay phần giao diện §18.2 và vai trò ngăn trượt của `BookingDetailDrawer`.
 - Feature Lock boundary affected: mở rộng giao diện có kiểm soát (thêm route, không thêm menu); BL-01, BL-02 giữ `BLOCKED`.
@@ -765,8 +804,8 @@ Chỉ frontend; không đổi API, payload, database, integration contract; khô
 
 ## Human Final Review
 - Status: APPROVED
-- Decision: Phê duyệt PLAN v3.2.0 (§18.10) theo SPEC v3.2.0; không đổi kiến trúc, API, database.
+- Decision: Duyệt phạm vi PLAN v3.3.0 §19 theo điều kiện trong `hotelops-integration-delta.md`; không dừng duyệt từng tài liệu nếu không đổi phạm vi. Chưa duyệt Migration Gate.
 - Reviewer: tranc (Project Owner)
-- Reviewed at: 2026-12-07T12:39:27+07:00
-- Follow-up: Đồng bộ TASKS rồi /add-execute: bổ sung test AC-119, AC-120, chạy typecheck, lint, test, build, E2E trên DB cô lập, khởi động web để Human nghiệm thu đợt B
-- Lịch sử: v3.1.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T19:22:33+07:00 (bản chụp `history/PLAN-v3.1.0-approved.md`); v3.0.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T10:32:01+07:00; v2.0.0 APPROVED lúc 2026-12-06T09:02:04+07:00; v1.0.1 APPROVED lúc 2026-12-06T02:12:51+07:00; v1.0.0 APPROVED lúc 2026-12-05T23:59:36+07:00. Các bản duyệt đó không áp dụng cho v3.1.0.
+- Reviewed at: 2026-12-07
+- Follow-up: Triển khai TASKS Nhóm 11; dừng tại Migration Gate và trước khi ghi lên database HotelOps dev; không commit hoặc push
+- Lịch sử: v3.2.0 APPROVED lúc 2026-12-07T12:39:27+07:00; v3.1.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T19:22:33+07:00 (bản chụp `history/PLAN-v3.1.0-approved.md`); v3.0.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T10:32:01+07:00; v2.0.0 APPROVED lúc 2026-12-06T09:02:04+07:00; v1.0.1 APPROVED lúc 2026-12-06T02:12:51+07:00; v1.0.0 APPROVED lúc 2026-12-05T23:59:36+07:00. Các bản duyệt đó không áp dụng cho v3.1.0.

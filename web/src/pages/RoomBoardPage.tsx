@@ -29,6 +29,7 @@ import {
 } from '../lib/api-client'
 import { useApp } from '../lib/app-context'
 import { describeCommandResult } from '../lib/command-result'
+import { boardNotice } from '../lib/hotelops'
 import { formatDate, formatDateTime, ROOM_STATUS_META, TONE_CLASS, TONE_STRIP } from '../lib/labels'
 import { controlBase, labelClass } from '../lib/styles'
 import { useDebounced } from '../lib/use-debounced'
@@ -46,6 +47,10 @@ interface PendingAction {
   booking: RoomBooking
 }
 
+/** Mã phòng có thể trùng giữa các chi nhánh nên luôn gửi kèm chi nhánh. */
+const roomQuery = (room: Room) =>
+  `room=${encodeURIComponent(room.roomCode)}&branch=${encodeURIComponent(room.branchCode)}`
+
 /** Booking mà hành động nhanh áp dụng: đang lưu trú cho trả phòng/chuyển, đã đặt cho nhận/hủy. */
 function bookingFor(room: Room, action: RoomAction): RoomBooking | null {
   const candidates = [room.currentBooking, room.upcomingBooking].filter((b): b is RoomBooking => b !== null)
@@ -58,7 +63,7 @@ function bookingFor(room: Room, action: RoomAction): RoomBooking | null {
  */
 export function RoomBoardPage() {
   const navigate = useNavigate()
-  const { dataVersion, notify, refreshAll } = useApp()
+  const { dataVersion, notify, refreshAll, setting, hotelOps, hotelOpsError, openSettings } = useApp()
   const [search, setSearch] = useState('')
   const [branchCode, setBranchCode] = useState('')
   const [floor, setFloor] = useState('')
@@ -75,17 +80,22 @@ export function RoomBoardPage() {
   }
   const rooms = useResource(
     () => api.rooms(filter),
-    [debouncedSearch, branchCode, floor, roomTypeCode, status, dataVersion],
+    // Tải lại sau mỗi lần đồng bộ HotelOps để bảng phòng theo kịp trạng thái bên đó.
+    [debouncedSearch, branchCode, floor, roomTypeCode, status, dataVersion, hotelOps?.lastSuccessAt],
   )
   // Tùy chọn bộ lọc lấy từ toàn bộ phòng, không phụ thuộc bộ lọc đang chọn.
-  const allRooms = useResource(() => api.rooms(), [dataVersion])
+  const allRooms = useResource(() => api.rooms(), [dataVersion, hotelOps?.lastSuccessAt])
   const options = useMemo(() => {
     const items = allRooms.data?.items ?? []
-    const uniq = <T,>(values: T[]) => [...new Set(values)].sort()
+    const uniq = <T,>(values: T[]) =>
+      [...new Set(values)].sort((a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true }))
     return {
       branches: uniq(items.map((r) => r.branchCode)),
+      branchNames: new Map(items.map((r) => [r.branchCode, r.branchName || r.branchCode])),
       floors: uniq(items.map((r) => r.floor)),
+      floorNames: new Map(items.map((r) => [r.floor, r.floorName || `Tầng ${r.floor}`])),
       types: uniq(items.map((r) => r.roomTypeCode)),
+      typeNames: new Map(items.map((r) => [r.roomTypeCode, r.roomTypeName || r.roomTypeCode])),
     }
   }, [allRooms.data])
 
@@ -96,9 +106,9 @@ export function RoomBoardPage() {
 
   const activeFilters = [
     search.trim() && `mã phòng chứa “${search.trim()}”`,
-    branchCode && `chi nhánh ${branchCode}`,
+    branchCode && `chi nhánh ${options.branchNames.get(branchCode) ?? branchCode}`,
     floor && `tầng ${floor}`,
-    roomTypeCode && `loại ${roomTypeCode}`,
+    roomTypeCode && `loại ${options.typeNames.get(roomTypeCode) ?? roomTypeCode}`,
     status && `trạng thái ${ROOM_STATUS_META[status].label}`,
   ].filter(Boolean) as string[]
 
@@ -115,7 +125,7 @@ export function RoomBoardPage() {
     setActionError(null)
     try {
       const result = await command()
-      notify(describeCommandResult(label, result))
+      notify(describeCommandResult(label, result, setting?.mode))
       setPending(null)
       refreshAll()
     } catch (err) {
@@ -131,10 +141,10 @@ export function RoomBoardPage() {
     const booking = bookingFor(room, action)
     switch (action) {
       case 'RESERVE':
-        navigate(`/bookings?new=reservation&room=${encodeURIComponent(room.roomCode)}`)
+        navigate(`/bookings?new=reservation&${roomQuery(room)}`)
         return
       case 'WALK_IN':
-        navigate(`/bookings?new=walk-in&room=${encodeURIComponent(room.roomCode)}`)
+        navigate(`/bookings?new=walk-in&${roomQuery(room)}`)
         return
       case 'MOVE':
         if (booking) navigate(`/bookings/${encodeURIComponent(booking.bookingCode)}?action=move`)
@@ -153,6 +163,9 @@ export function RoomBoardPage() {
   }
 
   const items = rooms.data?.items ?? []
+  const integrated = setting?.mode === 'INTEGRATED'
+  const notice = integrated ? boardNotice(hotelOps, hotelOpsError, formatDateTime) : null
+  const nothingSynced = integrated && allRooms.data?.totalRooms === 0
 
   return (
     <>
@@ -178,6 +191,15 @@ export function RoomBoardPage() {
         }
       />
 
+      {notice && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">
+          <p>{notice}</p>
+          <Button size="sm" onClick={openSettings}>
+            Xem kết nối
+          </Button>
+        </div>
+      )}
+
       <section aria-label="Bộ lọc phòng" className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(200px,1.4fr)_repeat(4,minmax(0,1fr))]">
         <div className="col-span-2 lg:col-span-1">
           <label className={labelClass} htmlFor="room-search">
@@ -196,11 +218,11 @@ export function RoomBoardPage() {
           </div>
         </div>
         <FilterSelect id="room-branch" label="Chi nhánh" value={branchCode} onChange={setBranchCode}
-          options={options.branches.map((b) => [b, b])} />
+          options={options.branches.map((b) => [b, options.branchNames.get(b) ?? b])} />
         <FilterSelect id="room-floor" label="Tầng" value={floor} onChange={setFloor}
-          options={options.floors.map((f) => [String(f), `Tầng ${f}`])} />
+          options={options.floors.map((f) => [String(f), options.floorNames.get(f) ?? `Tầng ${f}`])} />
         <FilterSelect id="room-type" label="Loại phòng" value={roomTypeCode} onChange={setRoomTypeCode}
-          options={options.types.map((t) => [t, t])} />
+          options={options.types.map((t) => [t, options.typeNames.get(t) ?? t])} />
         <FilterSelect id="room-status" label="Trạng thái phòng" value={status}
           onChange={(v) => setStatus(v as RoomStatus | '')}
           options={ROOM_STATUSES.map((s) => [s, ROOM_STATUS_META[s].label])} />
@@ -231,6 +253,18 @@ export function RoomBoardPage() {
         </div>
       ) : !rooms.data ? (
         <LoadingState label="Đang tải danh sách phòng…" />
+      ) : nothingSynced ? (
+        <div className="rounded-lg border border-line bg-surface">
+          <EmptyState
+            title="Chưa có phòng nào đồng bộ từ HotelOps"
+            description="Kiểm tra kết nối và API Key tích hợp, rồi bấm Đồng bộ ngay."
+            action={
+              <Button size="sm" onClick={openSettings}>
+                Xem kết nối
+              </Button>
+            }
+          />
+        </div>
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface">
           <EmptyState
@@ -263,8 +297,8 @@ export function RoomBoardPage() {
           if (!pending) return
           const code = pending.booking.bookingCode
           if (pending.kind === 'CHECK_OUT')
-            void runCommand(`${pending.room.roomCode}:CHECK_OUT`, 'Trả phòng', () => api.checkOut(code))
-          else void runCommand(`${pending.room.roomCode}:CANCEL`, 'Hủy booking', () => api.cancel(code))
+            void runCommand(`${pending.room.roomId}:CHECK_OUT`, 'Trả phòng', () => api.checkOut(code))
+          else void runCommand(`${pending.room.roomId}:CANCEL`, 'Hủy booking', () => api.cancel(code))
         }}
       >
         {pending && (
@@ -273,7 +307,9 @@ export function RoomBoardPage() {
             <span className="font-medium text-ink">{pending.booking.guestName}</span> tại phòng{' '}
             <span className="font-mono text-ink">{pending.room.roomCode}</span>.{' '}
             {pending.kind === 'CHECK_OUT'
-              ? 'Phòng sẽ chuyển sang Cần dọn dẹp và sự kiện trả phòng được gửi cho HotelOps.'
+              ? setting?.mode === 'INTEGRATED'
+                ? 'Lệnh trả phòng được gửi cho HotelOps; booking chỉ đổi khi HotelOps chấp nhận.'
+                : 'Phòng sẽ chuyển sang Cần dọn dẹp.'
               : 'Booking sẽ chuyển sang Đã hủy.'}
           </p>
         )}
@@ -383,7 +419,8 @@ function RoomTile({
           <p className="flex items-baseline gap-2">
             <span className="num text-xl font-semibold tracking-tight">{room.roomCode}</span>
             <span className="truncate text-xs text-muted">
-              {room.roomTypeCode} · Tầng {room.floor} · {room.capacity} khách · {room.branchCode}
+              {room.roomTypeName ?? room.roomTypeCode} · {room.floorName ?? `Tầng ${room.floor}`} · {room.capacity} khách ·{' '}
+              {room.branchName ?? room.branchCode}
             </span>
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -445,7 +482,7 @@ function RoomTile({
                 size="sm"
                 variant={meta.primary ? 'primary' : 'secondary'}
                 icon={<Icon className="size-3.5" aria-hidden />}
-                loading={busyKey === `${room.roomCode}:${action}`}
+                loading={busyKey === `${room.roomId}:${action}`}
                 disabled={busyKey !== null}
                 onClick={() => onAction(room, action)}
               >

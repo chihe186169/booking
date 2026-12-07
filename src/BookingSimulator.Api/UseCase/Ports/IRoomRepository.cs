@@ -11,4 +11,9 @@ public interface IRoomRepository
     Task<IReadOnlyList<Room>> ListAsync(CancellationToken cancellationToken = default);
 
     Task<int> CountAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Các phòng đã ánh xạ với HotelOps, được theo dõi để cập nhật.</summary>
+    Task<IReadOnlyList<Room>> ListMappedForUpdateAsync(CancellationToken cancellationToken = default);
+
+    Task AddAsync(Room room, CancellationToken cancellationToken = default);
 }

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using BookingSimulator.Api.Infra.Configuration;
 using BookingSimulator.Api.Infra.Integration;
+using BookingSimulator.Api.Interface.Contracts;
 using BookingSimulator.Api.Interface.Middleware;
 using BookingSimulator.Api.Infra.Persistence;
 using BookingSimulator.Api.Infra.Persistence.Repositories;
@@ -19,7 +20,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddControllers()
     .AddJsonOptions(options =>
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+        options.JsonSerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
+    });
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
     // Model-state failure trả cùng schema ENG-02 với error middleware.
@@ -78,11 +82,20 @@ builder.Services.AddScoped<CheckOutHandler>();
 builder.Services.AddScoped<RoomMoveHandler>();
 builder.Services.AddScoped<CancelBookingHandler>();
 
-// REQ-062: REST đồng bộ, không background worker; timeout giới hạn để thao tác không treo khi HotelOps im lặng.
-builder.Services.AddHttpClient<IHotelOpsClient, HotelOpsApiClient>(client =>
-    client.Timeout = TimeSpan.FromSeconds(10));
-builder.Services.AddScoped<DeliverOutboundEventHandler>();
-builder.Services.AddScoped<RetryOutboundEventHandler>();
+// Timeout giới hạn để thao tác không treo khi HotelOps im lặng. TLS luôn được kiểm tra.
+builder.Services.Configure<HotelOpsOptions>(builder.Configuration.GetSection(HotelOpsOptions.SectionName));
+// Không theo chuyển hướng: header API Key không được đi sang địa chỉ khác.
+builder.Services.AddHttpClient(HotelOpsGateway.HttpClientName, client =>
+        client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<IHotelOpsGateway, HotelOpsGateway>();
+builder.Services.AddSingleton<HotelOpsGate>();
+builder.Services.AddSingleton<HotelOpsSyncState>();
+builder.Services.AddScoped<IHotelOpsOperationRepository, HotelOpsOperationRepository>();
+builder.Services.AddScoped<HotelOpsSyncService>();
+builder.Services.AddScoped<BookingCommandService>();
+builder.Services.AddScoped<HotelOpsMonitor>();
+builder.Services.AddHostedService<HotelOpsPoller>();
 builder.Services.AddScoped<IntegrationDataQuery>();
 builder.Services.AddScoped<ApplyInboundRoomStatusHandler>();
 
@@ -116,10 +129,36 @@ static async Task InitializeDatabaseAsync(WebApplication app)
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<BookingSimulatorDbContext>();
+        // Database đã có dữ liệu chỉ được nâng schema khi người vận hành cho phép (sau khi backup).
+        // @ears .sdd/features/booking-simulator/SPEC.md#REQ-198
+        var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        if (pending.Count > 0
+            && (await db.Database.GetAppliedMigrationsAsync()).Any()
+            && !app.Configuration.GetValue<bool>("Database:AutoMigrate"))
+        {
+            logger.LogWarning(
+                "Còn {Count} migration chưa áp dụng ({Migrations}). Backup database rồi đặt Database:AutoMigrate = true.",
+                pending.Count,
+                string.Join(", ", pending));
+            return;
+        }
+
         await db.Database.MigrateAsync();
 
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         await SeedData.EnsureSeededAsync(db, clock);
+
+        // Database test cô lập không được tự trỏ vào HotelOps thật dù máy đã lưu cấu hình kết nối.
+        // @ears .sdd/features/booking-simulator/SPEC.md#REQ-200
+        if (!db.Database.GetDbConnection().Database.StartsWith(
+                "BookingSimulatorDB_Test_", StringComparison.OrdinalIgnoreCase)
+            && await scope.ServiceProvider.GetRequiredService<SimulationModeService>()
+                .ActivateConfiguredIntegrationAsync(
+                    app.Configuration[$"{HotelOpsOptions.SectionName}:{nameof(HotelOpsOptions.BaseUrl)}"],
+                    scope.ServiceProvider.GetRequiredService<IHotelOpsGateway>().IsConfigured))
+        {
+            logger.LogInformation("Đã cấu hình kết nối HotelOps: chạy ở chế độ tích hợp.");
+        }
     }
     catch (Exception exception)
     {

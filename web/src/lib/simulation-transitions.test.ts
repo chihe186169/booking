@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { needsMaintenanceResolved, SIMULATION_TRANSITIONS } from './IntegrationDataPage'
+import { needsMaintenanceResolved, SIMULATION_TRANSITIONS } from './simulation-transitions'
 
 describe('simulation transitions (§5.5)', () => {
   it('offers MAINTENANCE from every simulatable non-maintenance status', () => {

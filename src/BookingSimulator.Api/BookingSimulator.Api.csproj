@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Tài khoản lễ tân HotelOps nằm trong User Secrets, không nằm trong repository. -->
+    <UserSecretsId>booking-simulator-api</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

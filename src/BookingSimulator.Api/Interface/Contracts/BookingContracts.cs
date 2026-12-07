@@ -232,7 +232,10 @@ public sealed record BookingRoomResponse(
     string RoomCode,
     string BranchCode,
     int Floor,
-    string RoomTypeCode);
+    string RoomTypeCode,
+    string? BranchName = null,
+    string? FloorName = null,
+    string? RoomTypeName = null);
 
 public sealed record BookingListItemResponse(
     int BookingId,
@@ -394,5 +397,8 @@ public static class BookingMapper
             item.Room.RoomCode,
             item.Room.BranchCode,
             item.Room.Floor,
-            item.Room.RoomTypeCode));
+            item.Room.RoomTypeCode,
+            item.Room.BranchName,
+            item.Room.FloorName,
+            item.Room.RoomTypeName));
 }

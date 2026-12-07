@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BookingSimulator.Api.Domain;
 using BookingSimulator.Api.Domain.Enums;
 using BookingSimulator.Api.Infra.Configuration;
@@ -10,7 +9,6 @@ using BookingSimulator.Api.UseCase.Bookings;
 using BookingSimulator.Api.UseCase.Integration;
 using BookingSimulator.Api.UseCase.Ports;
 using BookingSimulator.Api.UseCase.Simulation;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -22,41 +20,12 @@ namespace BookingSimulator.Api.Tests.Persistence;
 /// </summary>
 public sealed class SqlServerIsolatedDbTests : IAsyncLifetime
 {
-    private const string TestDbPrefix = "BookingSimulatorDB_Test_";
     private const int Parallelism = 6;
-    private string _connectionString = string.Empty;
+    private readonly IsolatedSqlDatabase _database = new();
 
-    public async Task InitializeAsync()
-    {
-        var builder = new SqlConnectionStringBuilder(ReadBaseConnectionString())
-        {
-            InitialCatalog = TestDbPrefix + Guid.NewGuid().ToString("N"),
-        };
-        _connectionString = builder.ConnectionString;
+    public Task InitializeAsync() => _database.CreateAsync();
 
-        await using var db = NewContext();
-        await db.Database.MigrateAsync();
-        await SeedData.EnsureSeededAsync(db, new SystemClock());
-    }
-
-    public async Task DisposeAsync()
-    {
-        var builder = new SqlConnectionStringBuilder(_connectionString);
-        var name = builder.InitialCatalog;
-        if (!name.StartsWith(TestDbPrefix, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        SqlConnection.ClearAllPools();
-        builder.InitialCatalog = "master";
-        await using var connection = new SqlConnection(builder.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            $"IF DB_ID(N'{name}') IS NOT NULL BEGIN ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END";
-        await command.ExecuteNonQueryAsync();
-    }
+    public Task DisposeAsync() => _database.DropAsync();
 
     [Fact]
     public async Task Parallel_reservations_on_same_room_create_exactly_one_booking()
@@ -196,22 +165,7 @@ public sealed class SqlServerIsolatedDbTests : IAsyncLifetime
         return await Task.WhenAll(tasks);
     }
 
-    private BookingSimulatorDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<BookingSimulatorDbContext>().UseSqlServer(_connectionString).Options);
-
-    private static string ReadBaseConnectionString()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "BookingSimulator.slnx")))
-        {
-            dir = dir.Parent;
-        }
-
-        var path = Path.Combine(dir?.FullName ?? throw new InvalidOperationException("Không tìm thấy repository root."),
-            "src", "BookingSimulator.Api", "appsettings.json");
-        using var json = JsonDocument.Parse(File.ReadAllText(path));
-        return json.RootElement.GetProperty("ConnectionStrings").GetProperty("BookingSimulator").GetString()!;
-    }
+    private BookingSimulatorDbContext NewContext() => _database.NewContext();
 
     private sealed class HandlerScope(BookingSimulatorDbContext db) : IAsyncDisposable
     {

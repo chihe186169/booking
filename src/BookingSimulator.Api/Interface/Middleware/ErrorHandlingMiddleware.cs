@@ -51,6 +51,7 @@ public sealed class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorH
         ErrorCodes.DeliveryStateInvalid => StatusCodes.Status409Conflict,
         ErrorCodes.CheckInDateInvalid => StatusCodes.Status409Conflict,
         ErrorCodes.RoomStateConflict => StatusCodes.Status409Conflict,
+        ErrorCodes.HotelOpsOperationUnresolved => StatusCodes.Status409Conflict,
         ErrorCodes.StaleEvent => StatusCodes.Status409Conflict,
         ErrorCodes.ResetNotAllowed => StatusCodes.Status409Conflict,
         ErrorCodes.ConcurrencyConflict => StatusCodes.Status409Conflict,
