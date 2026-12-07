@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { ArrowRightLeft, LogIn, LogOut, XCircle } from 'lucide-react'
 import {
   api,
-  SOURCE_ROOM_CONDITIONS,
   toApiError,
   type ApiError,
   type BookingCommandResult,
@@ -32,7 +31,6 @@ import { useResource } from '../lib/use-resource'
 import { Button } from './Button'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ErrorState, InlineError, LoadingState } from './Feedback'
-import { Modal } from './Modal'
 import { useCheckIn } from './use-check-in'
 import { BookingStatusBadge, DeliveryStatusBadge, RoomStatusBadge } from './StatusBadge'
 
@@ -44,32 +42,10 @@ const COMMANDS: Record<Command, { label: string; run: (code: string) => Promise<
 }
 
 /**
- * Chi tiết booking: thông tin, lịch sử theo thời gian và chỉ các thao tác hợp lệ với trạng thái hiện tại.
+ * Chi tiết booking (trang riêng): thông tin, lịch sử theo thời gian và chỉ các thao tác hợp lệ với trạng thái hiện tại.
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-045 #REQ-046 #REQ-031 #REQ-040
  */
-export function BookingDetailDrawer({
-  bookingCode,
-  startMove,
-  onClose,
-}: {
-  bookingCode: string | null
-  startMove: boolean
-  onClose: () => void
-}) {
-  return (
-    <Modal
-      open={bookingCode !== null}
-      onClose={onClose}
-      variant="drawer"
-      title={bookingCode ? `Booking ${bookingCode}` : 'Booking'}
-      description="Thông tin, thao tác hợp lệ và lịch sử trao đổi dữ liệu."
-    >
-      {bookingCode && <DetailBody key={bookingCode} bookingCode={bookingCode} startMove={startMove} />}
-    </Modal>
-  )
-}
-
-function DetailBody({ bookingCode, startMove }: { bookingCode: string; startMove: boolean }) {
+export function BookingDetailBody({ bookingCode, startMove }: { bookingCode: string; startMove: boolean }) {
   const { dataVersion, notify, refreshAll } = useApp()
   const detail = useResource(() => api.booking(bookingCode), [bookingCode, dataVersion])
   const [confirm, setConfirm] = useState<Command | null>(null)
@@ -105,8 +81,8 @@ function DetailBody({ bookingCode, startMove }: { bookingCode: string; startMove
   const checkInDue = reserved && booking.checkInDate <= today && today < booking.checkOutDate
 
   return (
-    <div className="space-y-6">
-      <section aria-label="Thông tin booking">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section aria-label="Thông tin booking" className="min-w-0 rounded-lg border border-line bg-surface p-5">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <BookingStatusBadge status={booking.status} />
           <span className="text-xs text-muted">{BOOKING_SOURCE_LABEL[booking.source]}</span>
@@ -114,7 +90,8 @@ function DetailBody({ bookingCode, startMove }: { bookingCode: string; startMove
         <InformationGroups detail={detail.data} />
       </section>
 
-      <section aria-label="Thao tác">
+      <div className="min-w-0 space-y-5 lg:sticky lg:top-4">
+      <section aria-label="Thao tác" className="rounded-lg border border-line bg-surface p-5">
         {reserved || inHouse ? (
           <div className="flex flex-wrap gap-2">
             {checkInDue && (
@@ -151,6 +128,7 @@ function DetailBody({ bookingCode, startMove }: { bookingCode: string; startMove
       </section>
 
       <History detail={detail.data} />
+      </div>
 
       <ConfirmDialog
         open={confirm !== null}
@@ -168,7 +146,7 @@ function DetailBody({ bookingCode, startMove }: { bookingCode: string; startMove
           <span className="font-mono text-ink">{booking.room.roomCode}</span>.{' '}
           {confirm === 'CANCEL'
             ? 'Booking sẽ chuyển sang Đã hủy.'
-            : 'Phòng sẽ chuyển sang Bẩn và sự kiện trả phòng được gửi cho HotelOps.'}
+            : 'Phòng sẽ chuyển sang Cần dọn dẹp và sự kiện trả phòng được gửi cho HotelOps.'}
         </p>
       </ConfirmDialog>
       {checkIn.dialog}
@@ -241,6 +219,26 @@ function Info({ label, value, wide }: { label: string; value: string; wide?: boo
 }
 
 export const MOVE_REASON_MAX_LENGTH = 500
+export const QUICK_MOVE_REASON = 'Khách thấy phòng không sạch'
+
+/** Bốn lựa chọn tình trạng phòng nguồn; ánh xạ về `sourceRoomCondition` hiện có của API. */
+export type MoveChoice = 'UNUSED' | 'USED' | 'UNCLEAN' | 'MAINTENANCE'
+export const MOVE_CHOICES: { value: MoveChoice; label: string; condition: SourceRoomCondition }[] = [
+  { value: 'UNUSED', label: 'Khách chưa sử dụng phòng', condition: 'UNUSED_CONFIRMED' },
+  { value: 'USED', label: 'Khách đã sử dụng phòng', condition: 'USED' },
+  { value: 'UNCLEAN', label: QUICK_MOVE_REASON, condition: 'USED' },
+  { value: 'MAINTENANCE', label: 'Phòng cần bảo trì', condition: 'MAINTENANCE_REQUIRED' },
+]
+
+/**
+ * Chuỗi lưu vào `reason`: `<lý do nhanh>` hoặc `<lý do nhanh>: <ghi chú>`; không chọn lý do nhanh thì chỉ là ghi chú.
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-166 #REQ-167
+ */
+export function composeMoveReason(quick: boolean, note: string): string {
+  const n = note.trim()
+  if (!quick) return n
+  return n ? `${QUICK_MOVE_REASON}: ${n}` : QUICK_MOVE_REASON
+}
 
 /**
  * Trạng thái phòng nguồn sau chuyển theo nhánh; phòng đích luôn thành OCCUPIED.
@@ -271,11 +269,12 @@ export function moveFormError(
   condition: SourceRoomCondition,
   unusedConfirmed: boolean,
   reason: string,
+  quick = false,
 ): string | null {
   if (!target) return 'Chọn phòng đích.'
   if (condition === 'UNUSED_CONFIRMED' && !unusedConfirmed) return 'Xác nhận phòng nguồn chưa được sử dụng.'
   if (condition === 'MAINTENANCE_REQUIRED' && !reason.trim()) return 'Nhập mô tả sự cố cần bảo trì.'
-  if (reason.trim().length > MOVE_REASON_MAX_LENGTH) return `Mô tả tối đa ${MOVE_REASON_MAX_LENGTH} ký tự.`
+  if (composeMoveReason(quick, reason).length > MOVE_REASON_MAX_LENGTH) return `Mô tả tối đa ${MOVE_REASON_MAX_LENGTH} ký tự.`
   return null
 }
 
@@ -306,8 +305,7 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
   const { booking } = detail
   const rooms = useResource(() => api.rooms(), [])
   const [target, setTarget] = useState('')
-  const [condition, setCondition] = useState<SourceRoomCondition>('INSPECTION_REQUIRED')
-  const [unusedConfirmed, setUnusedConfirmed] = useState(false)
+  const [choice, setChoice] = useState<MoveChoice>('USED')
   const [reason, setReason] = useState('')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -317,8 +315,10 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
   const candidates = (rooms.data?.items ?? []).filter((r) =>
     isMoveTarget(r, { ...booking, roomCode: booking.room.roomCode }, today),
   )
+  const condition = MOVE_CHOICES.find((c) => c.value === choice)!.condition
+  const quick = choice === 'UNCLEAN'
   const preview = previewMove(condition, setting?.mode, source?.isBlocked ?? false)
-  const formError = moveFormError(target, condition, unusedConfirmed, reason)
+  const formError = moveFormError(target, condition, true, reason, quick)
 
   const submit = async () => {
     setTouched(true)
@@ -329,8 +329,8 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
       const result = await api.moveRoom(booking.bookingCode, {
         targetRoomCode: target,
         sourceRoomCondition: condition,
-        unusedConfirmed: condition === 'UNUSED_CONFIRMED' && unusedConfirmed,
-        reason: reason.trim() || undefined,
+        unusedConfirmed: condition === 'UNUSED_CONFIRMED',
+        reason: composeMoveReason(quick, reason) || undefined,
       })
       notify(describeCommandResult('Chuyển phòng', result))
       refreshAll()
@@ -372,32 +372,20 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
       <fieldset>
         <legend className={labelClass}>Tình trạng phòng nguồn</legend>
         <div className="grid gap-1.5 sm:grid-cols-2">
-          {SOURCE_ROOM_CONDITIONS.map((c) => (
-            <label key={c} className="flex items-center gap-2 text-sm">
+          {MOVE_CHOICES.map((c) => (
+            <label key={c.value} className="flex items-center gap-2 text-sm">
               <input
                 type="radio"
                 name="source-room-condition"
-                value={c}
-                checked={condition === c}
-                onChange={() => setCondition(c)}
+                value={c.value}
+                checked={choice === c.value}
+                onChange={() => setChoice(c.value)}
               />
-              {SOURCE_ROOM_CONDITION_LABEL[c]}
+              {c.label}
             </label>
           ))}
         </div>
       </fieldset>
-
-      {condition === 'UNUSED_CONFIRMED' && (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={unusedConfirmed}
-            onChange={(e) => setUnusedConfirmed(e.target.checked)}
-          />
-          Tôi xác nhận khách chưa sử dụng phòng {booking.room.roomCode}.
-        </label>
-      )}
 
       <div>
         <label className={labelClass} htmlFor="move-reason">
@@ -406,7 +394,7 @@ function MovePanel({ detail, onDone }: { detail: BookingDetail; onDone: () => vo
         <textarea
           id="move-reason"
           rows={2}
-          maxLength={MOVE_REASON_MAX_LENGTH}
+          maxLength={MOVE_REASON_MAX_LENGTH - (quick ? QUICK_MOVE_REASON.length + 2 : 0)}
           className={`${inputClass} h-auto py-2`}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
@@ -452,7 +440,7 @@ function History({ detail }: { detail: BookingDetail }) {
   ].sort((a, b) => a.at.localeCompare(b.at))
 
   return (
-    <section aria-labelledby="history-heading">
+    <section aria-labelledby="history-heading" className="rounded-lg border border-line bg-surface p-5">
       <h3 id="history-heading" className="mb-3 text-sm font-semibold">
         Lịch sử
       </h3>

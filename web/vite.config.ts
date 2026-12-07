@@ -13,6 +13,7 @@ export default defineConfig({
   preview: { proxy },
   test: {
     environment: 'jsdom',
+    pool: 'vmThreads',
     include: ['src/**/*.test.{ts,tsx}'],
   },
 })

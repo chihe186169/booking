@@ -8,6 +8,7 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { ToastViewport } from './components/ToastViewport'
 import { RoomBoardPage } from './pages/RoomBoardPage'
 import { BookingsPage } from './pages/BookingsPage'
+import { BookingDetailPage } from './pages/BookingDetailPage'
 import { IntegrationDataPage } from './pages/IntegrationDataPage'
 
 const TOAST_MS = 6000
@@ -57,6 +58,7 @@ function App() {
           <Route element={<AppLayout />}>
             <Route index element={<RoomBoardPage />} />
             <Route path="bookings" element={<BookingsPage />} />
+            <Route path="bookings/:bookingCode" element={<BookingDetailPage />} />
             <Route path="integration" element={<IntegrationDataPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

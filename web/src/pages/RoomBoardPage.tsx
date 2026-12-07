@@ -4,7 +4,6 @@ import {
   ArrowRightLeft,
   CalendarPlus,
   Clock,
-  DoorOpen,
   Lock,
   LogIn,
   LogOut,
@@ -138,7 +137,7 @@ export function RoomBoardPage() {
         navigate(`/bookings?new=walk-in&room=${encodeURIComponent(room.roomCode)}`)
         return
       case 'MOVE':
-        if (booking) navigate(`/bookings?booking=${encodeURIComponent(booking.bookingCode)}&action=move`)
+        if (booking) navigate(`/bookings/${encodeURIComponent(booking.bookingCode)}?action=move`)
         return
       case 'CHECK_IN':
         if (booking) void checkIn.start(booking.bookingCode)
@@ -159,7 +158,7 @@ export function RoomBoardPage() {
     <>
       <PageHeader
         title="Room Board"
-        description="Trạng thái vận hành, sẵn sàng đón khách và booking của từng phòng."
+        description="Trạng thái vận hành và booking của từng phòng."
         actions={
           <>
             <Button
@@ -274,7 +273,7 @@ export function RoomBoardPage() {
             <span className="font-medium text-ink">{pending.booking.guestName}</span> tại phòng{' '}
             <span className="font-mono text-ink">{pending.room.roomCode}</span>.{' '}
             {pending.kind === 'CHECK_OUT'
-              ? 'Phòng sẽ chuyển sang Bẩn và sự kiện trả phòng được gửi cho HotelOps.'
+              ? 'Phòng sẽ chuyển sang Cần dọn dẹp và sự kiện trả phòng được gửi cho HotelOps.'
               : 'Booking sẽ chuyển sang Đã hủy.'}
           </p>
         )}
@@ -285,7 +284,7 @@ export function RoomBoardPage() {
 }
 
 /**
- * Đếm tám trạng thái trên toàn bộ phòng; "phòng trống" và "sẵn sàng đón khách" là hai số tách biệt.
+ * Đếm tám trạng thái trên toàn bộ phòng và số phòng trống.
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-098
  */
 function StatusCounts({
@@ -319,9 +318,6 @@ function StatusCounts({
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
       <span className="num text-muted" title="Phòng không OCCUPIED và không RESERVED">
         Phòng trống: <span className="font-semibold text-ink">{counts.vacantRooms}</span>
-      </span>
-      <span className="num text-muted" title="Phòng READY, không bị khóa, không có booking giữ">
-        Sẵn sàng đón khách: <span className="font-semibold text-ink">{counts.readyForGuest}</span>
       </span>
     </section>
   )
@@ -392,15 +388,6 @@ function RoomTile({
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <RoomStatusBadge status={room.status} />
-            {room.isReadyForGuest ? (
-              <Badge tone="success" title="Phòng sẵn sàng đón khách">
-                <DoorOpen className="size-3" aria-hidden /> Đón khách được
-              </Badge>
-            ) : (
-              <Badge tone="neutral" title="Phòng chưa sẵn sàng đón khách">
-                Chưa đón khách
-              </Badge>
-            )}
             {room.isBlocked && (
               <Badge tone="danger" title="Phòng bị khóa">
                 <Lock className="size-3" aria-hidden /> Khóa

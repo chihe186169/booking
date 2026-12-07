@@ -4,7 +4,7 @@
 | :--- | :--- |
 | Feature slug | `booking-simulator` |
 | Artifact | `SPEC.md` |
-| Version | `3.0.1` |
+| Version | `3.2.0` |
 | Status | `APPROVED & LOCKED` |
 | Ngôn ngữ artifact | Tiếng Việt; mã trạng thái, mã lỗi, tên field và định danh kỹ thuật giữ tiếng Anh |
 | Context nguồn | `.sdd/features/booking-simulator/CONTEXT.md` — `Status: APPROVED`, reviewer `tranc (Project Owner)`, 2026-12-05 |
@@ -126,6 +126,42 @@ Mỗi điểm chưa chắc chắn từ `CONTEXT.md` được liệt kê kèm dis
 | AS-18 | Che một phần số giấy tờ ở Booking Detail; dữ liệu gốc giữ nguyên trong database; response chi tiết không chứa số đầy đủ |
 
 **Kết luận Clarification-First v3.0.0:** không còn material question chưa disposition. AS-12..AS-18 đã được Human chấp nhận tại HD-05.
+
+**Bổ sung v3.1.0 — Vệ sinh/bảo trì độc lập, lý do chuyển phòng, nhãn giao diện, yêu cầu hỗ trợ khách (delta additive trên v3.0.1).** Nguồn là brief và phản hồi `tranc (Project Owner)` ngày 2026-12-06. Mã `HD-v31-nn` dưới đây là quyết định Human đã xác nhận (đánh số riêng để không trùng HD-01..HD-06 cũ); Agent không hỏi lại. Không phục hồi mô hình bốn chiều của v4; lịch sử v4 đã rollback giữ nguyên trong `history/SPEC-v4.0.0.md`, `history/PLAN-v4.0.0.md`.
+
+| ID | Quyết định Human | REQ |
+| :--- | :--- | :--- |
+| HD-v31-01 | Thêm một trường nullable `housekeepingStep` ∈ `DIRTY`, `CLEANING`, `INSPECTION`, `CLEAN`; giữ nguyên tám trạng thái `Room.Status`; phải kiểm tra mọi đường đổi `Room.Status` để không mất tiến độ vệ sinh hay để lại step không hợp lệ | REQ-144..REQ-150 |
+| HD-v31-02 | Lý do nhanh "Khách cảm thấy phòng không sạch"; giữ ô nhập tự do; lưu vào `reason` hiện có; không bảng lý do, không đổi API/DB; tổng ≤ 500 ký tự; mặc định `sourceRoomCondition = USED`, người dùng vẫn đổi được | REQ-166, REQ-167 |
+| HD-v31-03 | Nhãn: bỏ "Đón khách được"/"Chưa đón khách"; `DIRTY` → "Cần dọn dẹp"; radio `USED` trong Room Move → "Cần vệ sinh lại"; không đổi enum/payload; READY chỉ "Sẵn sàng"; bảo trì còn nghĩa vụ vệ sinh → dòng phụ; vệ sinh xong mà bảo trì chưa xong → chỉ "Đang bảo trì"; soát bỏ bộ đếm điều kiện nhận khách nếu trùng, giữ logic backend | REQ-160..REQ-164 |
+| HD-v31-04 | Room Move `MAINTENANCE_REQUIRED` lưu `housekeepingStep = DIRTY`; giữ nguyên các nhánh cũ | REQ-147 |
+| HD-v31-05 | `MAINTENANCE` có `housekeepingStep = NULL` xử lý bảo thủ như `DIRTY`; không giả định đã sạch | REQ-148 |
+| HD-v31-06 | Thay ô tick `maintenanceResolved` trên giao diện bằng popup hai radio, không chọn sẵn; tái vệ sinh qua quy trình hiện có; không tái vệ sinh thì khôi phục đúng bước đã lưu; READY chỉ khi đủ guard hiện có; không có đường ép READY; API cũ giữ tương thích khi có thể nhưng không là đường bỏ qua nghiệp vụ | REQ-152..REQ-158, REQ-165 |
+| HD-v31-07 | HotelOps là nguồn quyết định ở INTEGRATED; thao tác mô phỏng mới chỉ ở STANDALONE; không xóa `housekeepingStep` vô điều kiện khi nhận inbound; phân tích ngữ nghĩa `hasOpenIssue`/`cleaningCompleted`; không tự sửa integration contract; contract không đủ biểu diễn thì ghi `BLOCKED` | REQ-159, §5.9, §10.5, BL-01 |
+| HD-v32-01 | Chi tiết booking là một trang riêng `/bookings/:bookingCode` thay cho ngăn trượt bên cạnh (`BookingDetailDrawer`); bố cục hai cột: trái là thông tin booking, phải là thao tác (Nhận phòng/Trả phòng/Chuyển phòng/Hủy) rồi Lịch sử; một cột trên màn hình hẹp. Không đổi API/DB | REQ-045, REQ-178, REQ-182 |
+| HD-v32-02 | Tình trạng phòng nguồn khi Room Move chỉ còn bốn lựa chọn: "Khách chưa sử dụng phòng", "Khách đã sử dụng phòng" (phòng nguồn thành "Cần dọn dẹp"), "Khách thấy phòng không sạch" (phòng nguồn thành "Cần dọn dẹp", lưu lý do nhanh), "Phòng cần bảo trì" (phòng nguồn thành bảo trì). Thay thế giao diện của HD-v31-02 (ô tick lý do nhanh) và nhãn "Cần vệ sinh lại" của HD-v31-03; không đổi enum, payload, API hay database | REQ-161, REQ-166, REQ-167 |
+| HD-v32-03 | Thanh điều hướng bên (sidebar) thu gọn/mở rộng được; trạng thái ghi nhớ trong trình duyệt; không đổi điều hướng hay màn hình | REQ-183 |
+| HD-v31-08 | Yêu cầu hỗ trợ khách: chỉ tạo mới cho booking `IN_HOUSE`; bốn trạng thái `RECEIVED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; đồ dùng có số lượng; lưu `bookingId` và `roomId` lúc tạo; không tự hủy khi chuyển phòng/trả phòng; cho phép hoàn thành/hủy yêu cầu cũ; Reset Simulation xóa theo cơ chế hiện có; không đổi `Room.Status`; hiển thị trên giao diện chi tiết booking (nay là trang riêng theo HD-v32-01); không thêm sidebar, kho, nhân viên, phân công; chỉ cục bộ Standalone, không gửi HotelOps; tích hợp HotelOps `BLOCKED` | REQ-168..REQ-181, BL-02 |
+
+**Assumption mới v3.1.0 (đề xuất của Agent, chỉ có hiệu lực khi Human duyệt Spec này):**
+
+| AS | Nội dung | Nếu Human không chấp nhận |
+| :--- | :--- | :--- |
+| AS-19 | Số lượng yêu cầu đồ dùng là số nguyên 1..20 — **Human đã chấp nhận (REVISE 1.3)** | Đổi hằng số REQ-171 và AC-110 |
+| AS-20 | Thêm mã lỗi `GUEST_REQUEST_NOT_FOUND` (404) và `GUEST_REQUEST_STATE_INVALID` (409) — **Human đã chấp nhận** | Dùng `VALIDATION_ERROR`/`BOOKING_STATUS_INVALID` |
+| AS-21 | **Human đã chấp nhận.** Bảy loại yêu cầu: `ADD_TOWEL`, `ADD_DRINK`, `ADD_PILLOW_BLANKET`, `ADD_PERSONAL_ITEM`, `ROOM_CLEANING`, `EQUIPMENT_ISSUE`, `OTHER`; có số lượng với bốn loại đầu; ghi chú bắt buộc với `ADD_PERSONAL_ITEM`, `EQUIPMENT_ISSUE`, `OTHER` | Đổi REQ-171 |
+| AS-22 | Vòng đời yêu cầu (Human điều chỉnh): `RECEIVED`→`IN_PROGRESS`, `RECEIVED`→`COMPLETED`, `RECEIVED`→`CANCELLED`, `IN_PROGRESS`→`COMPLETED`, `IN_PROGRESS`→`CANCELLED`; `COMPLETED` và `CANCELLED` là trạng thái kết thúc; không bắt buộc qua `IN_PROGRESS` | Đổi REQ-172, REQ-173 |
+| AS-23 | **Human đã chấp nhận.** Giữ `INSPECTION` theo v3, không bắt dọn lại nếu bảo trì không ảnh hưởng vệ sinh. Hoàn thành bảo trì không tái vệ sinh, bước `CLEAN`, phòng đang block → `INSPECTION` (theo tiền lệ REQ-103), không `READY` | Từ chối thao tác thay vì `INSPECTION` |
+| AS-24 | **Human đã chấp nhận**, với điều kiện frontend dùng đúng API mới và không làm mất thao tác mô phỏng hiện tại (REQ-165, AC-101). API mô phỏng cũ từ `MAINTENANCE` bị thu hẹp: chỉ nhận `OUT_OF_SERVICE`, hoặc `maintenanceResolved = true` kèm đích tương đương một trong hai lựa chọn popup (REQ-158). Đây là thay đổi tương thích có chủ ý để không có đường bỏ qua | Giữ API cũ rộng như v3 (trái HD-v31-06) |
+| AS-25 | Lý do nhanh chỉ có một giá trị "Khách cảm thấy phòng không sạch"; chuỗi lưu = `<lý do nhanh>` hoặc `<lý do nhanh>: <ghi chú>`; với `MAINTENANCE_REQUIRED` ghi chú riêng vẫn bắt buộc (lý do nhanh không thay thế mô tả sự cố) | Đổi REQ-167 |
+| AS-26 | **Human đã chấp nhận tạm thời** (chưa có contract). Ở INTEGRATED, tạo và đổi trạng thái yêu cầu hỗ trợ bị từ chối; chỉ đọc lịch sử | Cho phép ghi cục bộ ở INTEGRATED |
+| AS-27 | Khi inbound `MAINTENANCE` đưa phòng vào bảo trì, `housekeepingStep` suy từ `Status` cục bộ ngay trước đó (§5.9), không suy từ `cleaningCompleted` | Cần contract bổ sung (BL-01) |
+| AS-28 | Lịch sử yêu cầu xem được trên giao diện v3 hiện có theo cả booking (trong giao diện chi tiết booking, nay là trang riêng theo HD-v32-01) và theo phòng (trong panel chi tiết phòng hiện có của Room Board), không chỉ qua API; không thêm sidebar hay màn hình mới cho yêu cầu hỗ trợ | Cần quyết định vị trí hiển thị khác |
+
+**Hạng mục BLOCKED (không coi là hoàn thành):**
+
+- **BL-01** — Inbound contract (`§10.3`) chỉ mang một `roomStatus` kèm `cleaningCompleted`, `inspectionResult`, `blocked`, `hasOpenIssue`; không biểu diễn được "bảo trì còn mở + bước vệ sinh". Ngữ nghĩa `hasOpenIssue = true` đi kèm `roomStatus` khác `MAINTENANCE` chưa được định nghĩa ngoài REQ-059. v3.1.0 không diễn giải thêm (§5.9) và không sửa contract; muốn HotelOps biểu diễn đầy đủ phải có contract mới do Human và phía HotelOps duyệt.
+- **BL-02** — Tích hợp yêu cầu hỗ trợ khách với HotelOps (outbound/inbound) chưa có contract; không gửi event nào; AC `[IN]` liên quan `BLOCKED`.
 
 ---
 
@@ -441,7 +477,7 @@ Mỗi requirement dùng đúng một mẫu EARS. Mỗi happy path `WHEN` có ít
 
 **REQ-045** — *Event-driven*
 
-> **WHEN** người vận hành mở chi tiết một booking, **the Booking Simulator SHALL** hiển thị dữ liệu booking theo nhóm (khách, nguồn đặt phòng, phòng và lưu trú, tài chính mô phỏng, ghi chú) và lịch sử nhận phòng, trả phòng, hủy và chuyển phòng theo thứ tự thời gian; trường chưa có dữ liệu hiển thị "Chưa có thông tin". *(v3.0.0; xem REQ-138)*
+> **WHEN** người vận hành mở chi tiết một booking, **the Booking Simulator SHALL** hiển thị dữ liệu booking trên trang chi tiết riêng (REQ-182) theo nhóm (khách, nguồn đặt phòng, phòng và lưu trú, tài chính mô phỏng, ghi chú) và lịch sử nhận phòng, trả phòng, hủy và chuyển phòng theo thứ tự thời gian; trường chưa có dữ liệu hiển thị "Chưa có thông tin". *(v3.0.0; xem REQ-138)*
 
 **REQ-046** — *Ubiquitous*
 
@@ -529,7 +565,7 @@ Mỗi requirement dùng đúng một mẫu EARS. Mỗi happy path `WHEN` có ít
 
 **REQ-107** — *Event-driven*
 
-> **WHEN** nhận cập nhật hợp lệ có `roomStatus = MAINTENANCE` cho phòng không ở `OCCUPIED`, **the Booking Simulator SHALL** chuyển phòng sang `MAINTENANCE`, áp dụng cờ block nhận về, không hủy booking nào và, nếu phòng đang giữ cho reservation, xóa liên kết giữ phòng theo REQ-094.
+> **WHEN** nhận cập nhật hợp lệ có `roomStatus = MAINTENANCE` cho phòng không ở `OCCUPIED`, **the Booking Simulator SHALL** chuyển phòng sang `MAINTENANCE`, áp dụng cờ block nhận về, không hủy booking nào và, nếu phòng đang giữ cho reservation, xóa liên kết giữ phòng theo REQ-094; `housekeepingStep` được xác định theo REQ-146 và §5.9.
 
 ### 3.11 FR-11 — Trao đổi hai chiều
 
@@ -667,7 +703,7 @@ Mỗi requirement dùng đúng một mẫu EARS. Mỗi happy path `WHEN` có ít
 
 **REQ-115** — *Ubiquitous*
 
-> **The Booking Simulator SHALL** chỉ cho phòng `MAINTENANCE` chuyển sang `DIRTY`, `CLEANING`, `INSPECTION`, `READY` hoặc `OUT_OF_SERVICE`, và chỉ sang `READY` khi thỏa điều kiện sẵn sàng: inbound theo REQ-059; mô phỏng theo REQ-110 và yêu cầu mô phỏng phải xác nhận tường minh `maintenanceResolved = true` (đã hoàn tất xử lý sự cố và xác nhận readiness), nếu không trả `READY_CONDITION_NOT_MET` và giữ nguyên trạng thái. *(HD-03.3)*
+> **The Booking Simulator SHALL** chỉ cho phòng `MAINTENANCE` rời `MAINTENANCE` bằng một trong ba cách: hoàn thành bảo trì theo REQ-152..REQ-155 (kết quả `DIRTY`, `CLEANING`, `INSPECTION`, `INSPECTION` do block hoặc `READY`); `OUT_OF_SERVICE`; hoặc cập nhật nhận về từ HotelOps theo §5.9. `READY` chỉ đạt được khi `housekeepingStep = CLEAN`, thỏa REQ-154 và chọn "không cần vệ sinh lại", hoặc inbound theo REQ-059; nếu không trả `READY_CONDITION_NOT_MET` và giữ nguyên trạng thái. Việc mô phỏng bước vệ sinh khi còn bảo trì theo REQ-149 không rời `MAINTENANCE`. *(HD-03.3, sửa bởi HD-v31-06)*
 
 **REQ-116** — *Ubiquitous*
 
@@ -783,6 +819,168 @@ Mỗi requirement dùng đúng một mẫu EARS. Mỗi happy path `WHEN` có ít
 
 > **The Booking Simulator SHALL** lưu thông tin của FR-15 bằng cách thêm cột vào bảng booking hiện có thông qua migration cộng thêm, không thêm thực thể khách, người dùng hoặc thanh toán, và không làm mất booking, sự kiện, lịch sử chuyển phòng hoặc bản ghi nhận về hiện có. *(HD-04.7)*
 
+### 3.14c FR-14b — Vệ sinh và bảo trì độc lập (v3.1.0)
+
+> Delta additive: giữ nguyên tám `Room.Status`, bảng mô phỏng v3 cho `DIRTY`/`CLEANING`/`INSPECTION`/`READY`, payload và endpoint tích hợp. Không phục hồi mô hình bốn chiều của v4.
+
+**REQ-144** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** lưu cho mỗi phòng một trường nullable `housekeepingStep` nhận một trong `DIRTY`, `CLEANING`, `INSPECTION`, `CLEAN`, tách biệt khỏi tám giá trị Room Operational Status, không thêm giá trị nào vào tám trạng thái đó và không thêm field nào vào payload tích hợp. *(HD-v31-01)*
+
+**REQ-145** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** bảo đảm `housekeepingStep` khác null chỉ khi `Room.Status = MAINTENANCE`; mọi đường làm `Room.Status` khác `MAINTENANCE` (check-out, reservation, hủy reservation, nhận phòng, walk-in, Room Move, mô phỏng, hoàn thành bảo trì, inbound, Reset Simulation) phải để `housekeepingStep` là null, và mọi đường vào `MAINTENANCE` phải đặt giá trị theo REQ-146, REQ-147 hoặc §5.9. *(HD-v31-01)*
+
+**REQ-146** — *Event-driven*
+
+> **WHEN** phòng chuyển sang `MAINTENANCE` bằng mô phỏng hoặc inbound hợp lệ từ `Room.Status` ngay trước đó là `DIRTY`, `CLEANING`, `INSPECTION`, `READY` hoặc `RESERVED`, **the Booking Simulator SHALL** lưu `housekeepingStep` lần lượt là `DIRTY`, `CLEANING`, `INSPECTION`, `CLEAN`, `CLEAN`; từ `OUT_OF_SERVICE` thì lưu null. *(HD-v31-01, AS-27)*
+
+**REQ-147** — *Event-driven*
+
+> **WHEN** chuyển phòng thành công với `sourceRoomCondition = MAINTENANCE_REQUIRED`, **the Booking Simulator SHALL** đặt phòng nguồn `MAINTENANCE` với `housekeepingStep = DIRTY` ở cả hai chế độ, giữ nguyên các hành vi khác của REQ-035..REQ-038 và REQ-105; ba nhánh còn lại của Room Move không đổi. *(HD-v31-04)*
+
+**REQ-148** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** xử lý phòng `MAINTENANCE` có `housekeepingStep = null` như `DIRTY` ở mọi quyết định và hiển thị, không ghi giả định phòng đã sạch và không backfill giá trị khi migration. *(HD-v31-05)*
+
+**REQ-149** — *State-driven*
+
+> **WHILE** chế độ `STANDALONE` đang được chọn và phòng đang `MAINTENANCE`, **the Booking Simulator SHALL** cho phép mô phỏng bước vệ sinh theo bảng §5.5 (mục Housekeeping Step), chỉ đổi `housekeepingStep`, giữ nguyên `Room.Status = MAINTENANCE`, `isBlocked`, `turnoverNo`, `currentBookingId`, ghi nguồn `SIMULATED` và bản ghi mô phỏng theo cơ chế REQ-070; hoàn thành vệ sinh (`CLEAN`) không đổi `Room.Status` và không xóa nghĩa vụ bảo trì. *(HD-v31-01)*
+
+**REQ-150** — *Unwanted*
+
+> **IF** yêu cầu mô phỏng bước vệ sinh có đích ngoài bảng §5.5 (Housekeeping Step) cho bước hiện tại (null tính như `DIRTY`), **THEN the Booking Simulator SHALL** từ chối với mã lỗi `VALIDATION_ERROR` và giữ nguyên dữ liệu. *(HD-v31-01)*
+
+**REQ-151** — *Unwanted*
+
+> **IF** yêu cầu mô phỏng bước vệ sinh hoặc hoàn thành bảo trì được gửi khi chế độ là `INTEGRATED`, **THEN the Booking Simulator SHALL** từ chối với mã lỗi `DELIVERY_STATE_INVALID` và giữ nguyên dữ liệu; **IF** phòng không ở `MAINTENANCE`, **THEN** từ chối với `VALIDATION_ERROR`. *(HD-v31-07)*
+
+**REQ-152** — *Event-driven*
+
+> **WHEN** hoàn thành bảo trì với lựa chọn "có, cần vệ sinh lại" (`recleanRequired = true`), **the Booking Simulator SHALL** đặt `Room.Status = DIRTY`, `housekeepingStep` null, giữ nguyên `isBlocked`, `turnoverNo`, và để phòng đi qua quy trình `DIRTY` → `CLEANING` → `INSPECTION` → `READY` hiện có của §5.5 trước khi `READY`. *(HD-v31-06, trường hợp C)*
+
+**REQ-153** — *Event-driven*
+
+> **WHEN** hoàn thành bảo trì với lựa chọn "không, giữ nguyên tình trạng vệ sinh" (`recleanRequired = false`) và `housekeepingStep` là `DIRTY`, `CLEANING`, `INSPECTION` hoặc null, **the Booking Simulator SHALL** đặt `Room.Status` bằng đúng bước đó (null tính như `DIRTY`), `housekeepingStep` null, và không tự xác nhận phòng sạch. *(HD-v31-06, trường hợp B)*
+
+**REQ-154** — *Event-driven*
+
+> **WHEN** hoàn thành bảo trì với `recleanRequired = false` và `housekeepingStep = CLEAN`, **the Booking Simulator SHALL** đặt `Room.Status = READY` và `housekeepingStep` null khi đồng thời thỏa: chế độ `STANDALONE`, `isBlocked = false`, phòng không `OCCUPIED`, `currentBookingId` null, và không có booking `RESERVED`/`IN_HOUSE` đang giữ phòng; `turnoverNo` không đổi. *(HD-v31-06, trường hợp A và D)*
+
+**REQ-155** — *Unwanted*
+
+> **IF** hoàn thành bảo trì với `recleanRequired = false`, `housekeepingStep = CLEAN` và phòng đang bị block, **THEN the Booking Simulator SHALL** đặt `Room.Status = INSPECTION`, `housekeepingStep` null, không đặt `READY` và giữ nguyên cờ block. *(AS-23; tiền lệ REQ-103)*
+
+**REQ-156** — *Unwanted*
+
+> **IF** yêu cầu hoàn thành bảo trì thiếu `recleanRequired` hoặc giá trị không phải boolean, **THEN the Booking Simulator SHALL** từ chối với mã lỗi `VALIDATION_ERROR` và HTTP status 400, không đặt giá trị mặc định và giữ nguyên dữ liệu. *(HD-v31-06)*
+
+**REQ-157** — *Ubiquitous*
+
+> **The Booking Simulator SHALL NOT** xóa nghĩa vụ vệ sinh còn lại (`housekeepingStep` khác `CLEAN`) khi hoàn thành bảo trì, **SHALL NOT** xóa nghĩa vụ bảo trì khi `housekeepingStep` thay đổi kể cả khi đạt `CLEAN`, và **SHALL NOT** cung cấp thao tác đưa phòng `MAINTENANCE` sang `READY` bỏ qua REQ-154. *(HD-v31-06)*
+
+**REQ-158** — *Unwanted*
+
+> **IF** yêu cầu mô phỏng theo cơ chế REQ-070 có `Room.Status` nguồn là `MAINTENANCE`, **THEN the Booking Simulator SHALL** chỉ chấp nhận `OUT_OF_SERVICE`, hoặc `maintenanceResolved = true` kèm đích tương đương một lựa chọn của REQ-152..REQ-155 (đích `DIRTY`; hoặc đích bằng bước đã lưu; hoặc `READY` khi `housekeepingStep = CLEAN` và thỏa REQ-154); đích `READY` không thỏa điều đó trả `READY_CONDITION_NOT_MET`, các đích còn lại trả `VALIDATION_ERROR`, và dữ liệu giữ nguyên. *(HD-v31-06, AS-24)*
+
+**REQ-159** — *Event-driven*
+
+> **WHEN** nhận cập nhật hợp lệ và được áp dụng từ HotelOps, **the Booking Simulator SHALL** cập nhật `housekeepingStep` theo bảng §5.9, giữ nguyên giá trị khi cập nhật là `MAINTENANCE` cho phòng đang `MAINTENANCE`, và không diễn giải `hasOpenIssue` hay `cleaningCompleted` ngoài điều kiện READY của REQ-059. *(HD-v31-07, BL-01)*
+
+### 3.14d FR-14c — Nhãn giao diện và lý do chuyển phòng (v3.1.0)
+
+**REQ-160** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** hiển thị trạng thái `DIRTY` bằng nhãn "Cần dọn dẹp" ở mọi màn hình, và không đổi giá trị enum, tham số API hay payload tích hợp vì lý do đổi nhãn. *(HD-v31-03)*
+
+**REQ-161** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** hiển thị lựa chọn `USED` của Room Move và trạng thái `DIRTY` trong phần xem trước và lịch sử Room Move bằng nhãn "Cần dọn dẹp" cho trạng thái phòng và nhãn "Khách đã sử dụng phòng" cho lựa chọn `USED` của Room Move, giữ nguyên giá trị `USED`. *(HD-v31-03, HD-v32-02)*
+
+**REQ-162** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** hiển thị trên mỗi phòng ở Room Board đúng một badge trạng thái vận hành, không hiển thị badge "Đón khách được" hay "Chưa đón khách", chỉ hiển thị "Sẵn sàng" khi phòng đủ điều kiện `READY`, giữ badge "Khóa" khi `isBlocked = true`, và giữ nguyên `isReadyForGuest` ở API và logic backend. *(HD-v31-03)*
+
+**REQ-163** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** bỏ khỏi giao diện bộ đếm điều kiện nhận khách khi kết quả soát xác nhận nó trùng với số đếm theo trạng thái, và giữ nguyên `readyForGuest` ở backend. *(HD-v31-03)*
+
+**REQ-164** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** hiển thị phòng `MAINTENANCE` bằng badge "Đang bảo trì"; khi `housekeepingStep` là `DIRTY`, null, `CLEANING` hoặc `INSPECTION` thì thêm một dòng phụ ghi bước vệ sinh bằng nhãn của trạng thái tương ứng; khi `CLEAN` thì chỉ hiển thị "Đang bảo trì"; không hiển thị nhãn "Đã sạch" hay "Không bảo trì". *(HD-v31-03)*
+
+**REQ-165** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** thực hiện hoàn thành bảo trì trên giao diện bằng popup ngắn có hai lựa chọn radio "Có, cần vệ sinh lại" và "Không, giữ nguyên tình trạng vệ sinh", không chọn sẵn, nút xác nhận bị vô hiệu cho tới khi người dùng chọn, và thay ô tick `maintenanceResolved` trên giao diện. Giao diện cũng phải cung cấp thao tác mô phỏng bước vệ sinh theo REQ-149 cho phòng `MAINTENANCE` và gọi đúng API mới (không dùng API cũ để thoát `MAINTENANCE`), đồng thời giữ nguyên các thao tác mô phỏng v3 hiện có. *(HD-v31-06, REVISE 1.2, 1.8)*
+
+**REQ-166** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** cung cấp trong form Room Move đúng bốn lựa chọn radio cho tình trạng phòng nguồn, mặc định "Khách đã sử dụng phòng": "Khách chưa sử dụng phòng" (`UNUSED_CONFIRMED`, phòng nguồn không đổi, không cần dọn), "Khách đã sử dụng phòng" (`USED`, phòng nguồn thành "Cần dọn dẹp"), "Khách thấy phòng không sạch" (`USED`, phòng nguồn thành "Cần dọn dẹp", kèm lý do nhanh) và "Phòng cần bảo trì" (`MAINTENANCE_REQUIRED`, phòng nguồn thành bảo trì); giá trị `INSPECTION_REQUIRED` không còn là lựa chọn trên giao diện nhưng API vẫn chấp nhận. *(HD-v32-02, thay thế HD-v31-02)*
+
+**REQ-167** — *Unwanted*
+
+> **IF** tổng độ dài chuỗi lý do vượt 500 ký tự, **THEN the Booking Simulator SHALL** chặn gửi ở giao diện với thông báo; khi chọn "Khách thấy phòng không sạch" chuỗi lưu vào `reason` hiện có theo REQ-038 và REQ-105 là `Khách thấy phòng không sạch` hoặc `Khách thấy phòng không sạch: <ghi chú>`, không đổi API, payload hay database; với "Phòng cần bảo trì" vẫn yêu cầu ghi chú riêng không rỗng theo REQ-102. *(HD-v32-02, AS-25)*
+
+### 3.14e FR-16 — Yêu cầu hỗ trợ khách (v3.1.0)
+
+> Chỉ cục bộ ở Standalone Mode. Không kho, nhân viên, phân công, sidebar hay event gửi HotelOps.
+
+**REQ-168** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** lưu mỗi yêu cầu hỗ trợ khách (`GuestRequest`) với `requestId`, `bookingId`, `roomId` tại thời điểm tạo, `requestType`, `quantity` (nullable), `note` (nullable), `status` ∈ `RECEIVED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`, `createdAt`, `updatedAt`, `closedAt` (nullable). *(HD-v31-08)*
+
+**REQ-169** — *Event-driven*
+
+> **WHEN** người vận hành tạo yêu cầu hỗ trợ cho booking `IN_HOUSE` ở chế độ `STANDALONE` với loại thuộc `ADD_TOWEL`, `ADD_DRINK`, `ADD_PILLOW_BLANKET`, `ADD_PERSONAL_ITEM`, `ROOM_CLEANING`, `EQUIPMENT_ISSUE`, `OTHER`, **the Booking Simulator SHALL** tạo yêu cầu ở `RECEIVED`, ghi `bookingId` và `roomId` của phòng booking đang ở. *(HD-v31-08, AS-21)*
+
+**REQ-170** — *Unwanted*
+
+> **IF** booking không tồn tại hoặc không ở `IN_HOUSE` khi tạo yêu cầu, **THEN the Booking Simulator SHALL** từ chối với mã lỗi `BOOKING_NOT_FOUND` hoặc `BOOKING_STATUS_INVALID` và không tạo bản ghi. *(HD-v31-08)*
+
+**REQ-171** — *Unwanted*
+
+> **IF** `requestType` ngoài danh sách; hoặc loại `ADD_TOWEL`, `ADD_DRINK`, `ADD_PILLOW_BLANKET`, `ADD_PERSONAL_ITEM` thiếu `quantity` hoặc `quantity` không phải số nguyên 1..20; hoặc loại `ROOM_CLEANING`, `EQUIPMENT_ISSUE`, `OTHER` có `quantity`; hoặc loại `ADD_PERSONAL_ITEM`, `EQUIPMENT_ISSUE`, `OTHER` có `note` rỗng sau khi bỏ khoảng trắng; hoặc `note` dài hơn 500 ký tự, **THEN the Booking Simulator SHALL** từ chối với mã lỗi `VALIDATION_ERROR` và không tạo bản ghi. *(AS-19, AS-21)*
+
+**REQ-172** — *Event-driven*
+
+> **WHEN** người vận hành xử lý yêu cầu ở `STANDALONE`, **the Booking Simulator SHALL** cho phép chuyển `RECEIVED` → `IN_PROGRESS`, `RECEIVED` → `COMPLETED`, `RECEIVED` → `CANCELLED`, `IN_PROGRESS` → `COMPLETED` và `IN_PROGRESS` → `CANCELLED`, không bắt buộc qua `IN_PROGRESS`, cập nhật `updatedAt` và đặt `closedAt` khi vào `COMPLETED` hoặc `CANCELLED`; việc này áp dụng cả cho yêu cầu tạo trước khi booking chuyển phòng hoặc trả phòng. *(HD-v31-08, AS-22)*
+
+**REQ-173** — *Unwanted*
+
+> **IF** chuyển trạng thái yêu cầu không thuộc REQ-172 (từ `COMPLETED`/`CANCELLED`, hoặc về trạng thái trước, hoặc sang chính trạng thái hiện tại), **THEN the Booking Simulator SHALL** từ chối với mã lỗi `GUEST_REQUEST_STATE_INVALID` (HTTP 409); **IF** yêu cầu không tồn tại, **THEN** trả `GUEST_REQUEST_NOT_FOUND` (HTTP 404); cả hai giữ nguyên dữ liệu. *(AS-20, AS-22)*
+
+**REQ-174** — *Ubiquitous*
+
+> **The Booking Simulator SHALL NOT** thay đổi `Room.Status`, `housekeepingStep`, `isBlocked`, `turnoverNo` hay trạng thái booking khi tạo hoặc xử lý yêu cầu hỗ trợ, kể cả loại `ROOM_CLEANING` và `EQUIPMENT_ISSUE`, và **SHALL NOT** tạo `BookingEvent` hay bản ghi gửi đi nào. *(HD-v31-08)*
+
+**REQ-175** — *Ubiquitous*
+
+> **The Booking Simulator SHALL NOT** tự hủy hay đổi `bookingId`/`roomId` của yêu cầu khi booking chuyển phòng hoặc trả phòng; yêu cầu chưa đóng vẫn được hoàn thành hoặc hủy sau đó. *(HD-v31-08)*
+
+**REQ-176** — *Unwanted*
+
+> **IF** chế độ là `INTEGRATED` khi tạo hoặc đổi trạng thái yêu cầu hỗ trợ, **THEN the Booking Simulator SHALL** từ chối với mã lỗi `DELIVERY_STATE_INVALID` và giữ nguyên dữ liệu; việc đọc lịch sử vẫn được phép. *(HD-v31-08, AS-26)*
+
+**REQ-177** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** cung cấp truy vấn lịch sử yêu cầu theo booking và theo phòng (theo `roomId` lưu lúc tạo), sắp xếp mới nhất trước, ở cả hai chế độ, và hiển thị cả hai góc nhìn này trên giao diện. *(HD-v31-08, AS-28)*
+
+**REQ-178** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** cung cấp form tạo, danh sách lịch sử theo booking và hành động xử lý yêu cầu hỗ trợ ngay trên trang chi tiết booking (REQ-182), và hiển thị lịch sử yêu cầu theo phòng trong panel chi tiết phòng hiện có của Room Board; chỉ cho tạo mới khi booking `IN_HOUSE` ở `STANDALONE`; không thêm sidebar hay màn hình mới riêng cho yêu cầu hỗ trợ. *(HD-v31-08, AS-28)*
+
+**REQ-179** — *Event-driven*
+
+> **WHEN** người vận hành xác nhận Reset Simulation theo REQ-081, **the Booking Simulator SHALL** xóa cả dữ liệu yêu cầu hỗ trợ khách và hiển thị số bản ghi này trong phạm vi dữ liệu sẽ bị xóa theo REQ-082; REQ-097 vẫn từ chối reset ở `INTEGRATED`. *(HD-v31-08)*
+
+**REQ-180** — *Ubiquitous*
+
+> **The Booking Simulator SHALL NOT** gửi hoặc nhận bất kỳ event hay field mới nào cho yêu cầu hỗ trợ khách với HotelOps; tích hợp này là `BLOCKED` (BL-02) cho tới khi contract được Human xác nhận. *(HD-v31-08)*
+
+**REQ-181** — *Ubiquitous*
+
+> **The Booking Simulator SHALL NOT** quản lý kho, nhân viên, phân công công việc hay tạo task cho yêu cầu hỗ trợ khách. *(HD-v31-08)*
+
 ### 3.15 Tổng hợp requirement
 
 | Nhóm | FR | REQ |
@@ -803,6 +1001,24 @@ Mỗi requirement dùng đúng một mẫu EARS. Mỗi happy path `WHEN` có ít
 | Reset Simulation | FR-14 | REQ-081 .. REQ-085, REQ-097, REQ-112 |
 | MAINTENANCE và phòng mới | FR-14a | REQ-114 .. REQ-116 |
 | Booking Information | FR-15 | REQ-117 .. REQ-143 |
+| Vệ sinh và bảo trì độc lập (v3.1.0) | FR-14b | REQ-144 .. REQ-159 |
+| Nhãn giao diện và lý do chuyển phòng (v3.1.0) | FR-14c | REQ-160 .. REQ-167 |
+| Yêu cầu hỗ trợ khách (v3.1.0) | FR-16 | REQ-168 .. REQ-181 |
+| Trang chi tiết booking và thanh bên (v3.2.0) | FR-17 | REQ-182 .. REQ-184 |
+
+### 3.14f FR-17 — Trang chi tiết booking và thanh bên (v3.2.0)
+
+**REQ-182** — *Event-driven*
+
+> **WHEN** người vận hành chọn một booking từ danh sách Bookings, Room Board hoặc sau khi tạo booking, **the Booking Simulator SHALL** mở trang chi tiết riêng tại `/bookings/:bookingCode` thay cho ngăn trượt bên cạnh, bố cục hai cột trên màn hình rộng: cột trái là thông tin booking theo REQ-045, cột phải là các thao tác hợp lệ theo REQ-046 (kèm form Room Move) rồi Lịch sử; trên màn hình hẹp xếp một cột theo thứ tự thông tin, thao tác, lịch sử. Tham số `?action=move` mở sẵn form Room Move; đường dẫn cũ `/bookings?booking=<mã>` chuyển hướng sang trang mới. Form tạo booking vẫn là hộp thoại. *(HD-v32-01)*
+
+**REQ-183** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** cho phép thu gọn và mở rộng thanh điều hướng bên trên màn hình rộng; khi thu gọn chỉ còn biểu tượng, tên mục vẫn có nhãn truy cập và gợi ý khi di chuột, chỉ báo chế độ tích hợp vẫn mở được cài đặt; trạng thái được ghi nhớ trong trình duyệt và mặc định là mở rộng; trên màn hình hẹp giữ thanh điều hướng ngang như cũ. *(HD-v32-03)*
+
+**REQ-184** — *Unwanted*
+
+> **IF** trình duyệt không cho ghi trạng thái thu gọn, **THEN the Booking Simulator SHALL** vẫn hoạt động bình thường và chỉ không ghi nhớ trạng thái. *(HD-v32-03)*
 
 ---
 
@@ -913,6 +1129,8 @@ Mô hình dưới đây là **mô hình logic**. Spec không thiết kế schema
 
 Không thêm giá trị ngoài bảng trên. `AVAILABLE` của HotelOps không thuộc từ vựng Simulator (C-23).
 
+**Housekeeping Step** (`housekeepingStep`, v3.1.0, nullable, không thuộc tám trạng thái): `DIRTY` (cần dọn dẹp), `CLEANING` (đang dọn), `INSPECTION` (chờ kiểm tra), `CLEAN` (đã vệ sinh và kiểm tra đạt). Chỉ khác null khi `Room.Status = MAINTENANCE` (REQ-145); null tính như `DIRTY` (REQ-148). Giá trị ghi nhận tiến độ vệ sinh đã lưu trong lúc bảo trì còn mở; không gửi sang HotelOps.
+
 **Source Room Condition** (`sourceRoomCondition`, bắt buộc khi chuyển phòng):
 
 | Giá trị | Phòng nguồn sau chuyển | Điều kiện thêm |
@@ -928,12 +1146,13 @@ Không thêm giá trị ngoài bảng trên. `AVAILABLE` của HotelOps không t
 
 | Thực thể | Field chính | Quan hệ | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| `Room` | `roomId`, `roomCode`, `branchCode`, `floor`, `roomTypeCode`, `capacity`, `roomStatus`, `isBlocked`, `turnoverNo`, `lastStatusSource`, `lastStatusAt`, `currentBookingId` | 1-n `Booking` | `roomCode` + `branchCode` là khóa ánh xạ với HotelOps |
+| `Room` | `roomId`, `roomCode`, `branchCode`, `floor`, `roomTypeCode`, `capacity`, `roomStatus`, `isBlocked`, `turnoverNo`, `lastStatusSource`, `lastStatusAt`, `currentBookingId`, `housekeepingStep` (v3.1.0, nullable) | 1-n `Booking` | `roomCode` + `branchCode` là khóa ánh xạ với HotelOps |
 | `Booking` | `bookingId`, `bookingCode`, `roomId`, `guestName`, `guestPhone`, `guestEmail`, `guestIdNumber`, `guestCount`, `adultCount`, `childCount`, `plannedCheckIn`, `plannedCheckOut`, `expectedArrivalTime`, `expectedDepartureTime`, `status`, `note`, `source`, `bookingChannel`, `otaReference`, `nightlyRate`, `expectedTotal`, `depositAmount`, `createdAt`, `actualCheckInAt`, `actualCheckOutAt`, `cancelledAt` | n-1 `Room`; 1-n `BookingEvent`; 1-n `RoomMoveHistory` | v3.0.0: thêm thông tin khách, kênh, số người, giờ dự kiến và tài chính mô phỏng (REQ-117..REQ-128); không có hình thức thanh toán, giao dịch thanh toán hay hóa đơn; trường mới cho phép rỗng với booking cũ |
 | `BookingEvent` | `eventId`, `eventType`, `bookingId`, `roomId`, `sourceRoomId`, `targetRoomId`, `fromBookingStatus`, `toBookingStatus`, `fromRoomStatus`, `toRoomStatus`, `turnoverNo`, `occurredAt`, `payloadJson`, `direction`, `deliveryStatus`, `attemptCount`, `lastError`, `createdAt` | n-1 `Booking` | `eventId` duy nhất theo cặp hướng; `direction` = `OUTBOUND` hoặc `INBOUND` |
 | `RoomMoveHistory` | `moveId`, `bookingId`, `fromRoomId`, `toRoomId`, `movedAt`, `sourceTurnoverNo`, `sourceRoomCondition`, `sourceStatusAfter`, `reason` | n-1 `Booking` | Chỉ ghi khi chuyển phòng thành công; ba field mới cho phép rỗng với bản ghi trước v2.0.0 |
 | `IntegrationSetting` | `mode`, `hotelOpsBaseUrl`, `apiKeyRef`, `updatedAt` | — | `apiKeyRef` là tham chiếu tới cấu hình bên ngoài, không lưu giá trị bí mật trong database |
 | `InboundReceipt` | `eventId`, `receivedAt`, `result`, `roomCode` | — | Bảo đảm xử lý đúng một lần cho trạng thái nhận về |
+| `GuestRequest` | `requestId`, `bookingId`, `roomId`, `requestType`, `quantity`, `note`, `status`, `createdAt`, `updatedAt`, `closedAt` | n-1 `Booking`; n-1 `Room` | v3.1.0: chỉ cục bộ, không gửi HotelOps (REQ-180); `roomId` là phòng tại thời điểm tạo, không đổi khi booking chuyển phòng (REQ-175) |
 
 ### 5.3 Quy ước dữ liệu
 
@@ -963,13 +1182,33 @@ Không thêm giá trị ngoài bảng trên. `AVAILABLE` của HotelOps không t
 | `DIRTY` | `CLEANING`, `INSPECTION`, `READY`, `MAINTENANCE` |
 | `CLEANING` | `CLEANING`, `INSPECTION`, `READY`, `MAINTENANCE` |
 | `INSPECTION` | `CLEANING`, `INSPECTION`, `READY`, `DIRTY`, `MAINTENANCE` |
-| `MAINTENANCE` | `DIRTY`, `CLEANING`, `INSPECTION`, `READY` (cần `maintenanceResolved = true`, REQ-115), `OUT_OF_SERVICE` |
+| `MAINTENANCE` | Hoàn thành bảo trì theo REQ-152..REQ-155 (kết quả `DIRTY`, `CLEANING`, `INSPECTION`, `INSPECTION` do block hoặc `READY`) hoặc `OUT_OF_SERVICE`; API mô phỏng cũ bị thu hẹp theo REQ-158. Thao tác mô phỏng bước vệ sinh theo bảng Housekeeping Step bên dưới không rời `MAINTENANCE` |
 | `READY` | `MAINTENANCE` |
 | `RESERVED` | `MAINTENANCE` (nhả giữ phòng, REQ-111) |
 | `OUT_OF_SERVICE` | Không có — không thêm luồng mới (HD-03.3) |
 | `OCCUPIED` | Không có (REQ-109) |
 
-Các chuyển trạng thái v1.0.3 (`DIRTY`/`CLEANING`/`INSPECTION` → `CLEANING`/`INSPECTION`/`READY`) được giữ nguyên.
+Các chuyển trạng thái v1.0.3 (`DIRTY`/`CLEANING`/`INSPECTION` → `CLEANING`/`INSPECTION`/`READY`) được giữ nguyên. Khi một chuyển trạng thái đưa phòng vào `MAINTENANCE`, `housekeepingStep` được lưu theo REQ-146 (mô phỏng `READY`/`RESERVED` → `MAINTENANCE` lưu `CLEAN`).
+
+**Housekeeping Step — mô phỏng khi phòng `MAINTENANCE` (REQ-149, Standalone):** phản chiếu bảng v3, với `CLEAN` thay cho `READY`.
+
+| Từ bước (null tính như `DIRTY`) | Sang bước được phép |
+| :--- | :--- |
+| `DIRTY` | `CLEANING`, `INSPECTION`, `CLEAN` |
+| `CLEANING` | `CLEANING`, `INSPECTION`, `CLEAN` |
+| `INSPECTION` | `CLEANING`, `INSPECTION`, `CLEAN`, `DIRTY` (kiểm tra không đạt) |
+| `CLEAN` | Không có |
+
+**Hoàn thành bảo trì (REQ-152..REQ-158, Standalone):**
+
+| Lựa chọn | `housekeepingStep` đã lưu | `Room.Status` sau | `housekeepingStep` sau |
+| :--- | :--- | :--- | :--- |
+| Có, cần vệ sinh lại | bất kỳ | `DIRTY` | null |
+| Không, giữ nguyên | `DIRTY`/null | `DIRTY` | null |
+| Không, giữ nguyên | `CLEANING` | `CLEANING` | null |
+| Không, giữ nguyên | `INSPECTION` | `INSPECTION` | null |
+| Không, giữ nguyên | `CLEAN`, không block, đủ REQ-154 | `READY` | null |
+| Không, giữ nguyên | `CLEAN`, đang block | `INSPECTION` | null |
 
 Mọi mô phỏng bị từ chối ở `INTEGRATED` (REQ-073); `READY` không được phép khi phòng bị block (REQ-110); nguồn trạng thái ghi `SIMULATED`.
 
@@ -988,6 +1227,40 @@ Mọi mô phỏng bị từ chối ở `INTEGRATED` (REQ-073); `READY` không đ
 | 3. Dữ liệu | `AdultCount = GuestCount`, `ChildCount = 0` cho mọi booking cũ; mọi cột mới khác để rỗng; không tạo điện thoại, email, giấy tờ hay giá giả |
 | 4. Kiểm chứng | Số booking, sự kiện, lịch sử chuyển phòng, bản ghi nhận về và `GuestCount` không đổi trước/sau; booking cũ đọc được qua API với giá trị rỗng |
 | Rollback | Khôi phục backup bước 1 và chạy lại bản build v2.0.0 (Spec lưu tại `history/SPEC-v2.0.0.md`). Không dùng down-migration trên dữ liệu thật vì sẽ mất dữ liệu mới nhập |
+
+### 5.8 Migration và rollback (additive v3.1.0)
+
+Hai migration độc lập, mỗi migration có **Human Migration Gate** riêng; không áp dụng migration nào khi chưa có phê duyệt bằng văn bản. Không reset hay drop/recreate database.
+
+| Bước | Đợt C — `housekeepingStep` | Đợt D — `GuestRequest` |
+| :--- | :--- | :--- |
+| 0. Diễn tập | Áp và khôi phục backup trên database test cô lập; không chạm `BookingSimulatorDB` | Như đợt C |
+| Gate | Dừng chờ Human duyệt trước khi áp lên `BookingSimulatorDB` | Như đợt C |
+| 1. Backup | `COPY_ONLY` + `CHECKSUM`, `RESTORE VERIFYONLY`, lưu đường dẫn trong evidence | Như đợt C |
+| 2. Schema | Thêm một trường nullable cho phòng; không đổi enum, không đổi trường khác | Thêm một bảng mới và khóa ngoại tới booking và phòng; không đổi bảng hiện có |
+| 3. Dữ liệu | Không backfill: mọi phòng có `housekeepingStep` null, kể cả phòng `MAINTENANCE` hiện có (xử lý như `DIRTY`, REQ-148) | Bảng rỗng |
+| 4. Kiểm chứng | Số phòng theo trạng thái, `turnoverNo`, `isBlocked`, booking, sự kiện không đổi trước/sau | Số booking, phòng, sự kiện không đổi; bảng mới rỗng |
+| Rollback | Khôi phục backup bước 1 và chạy lại build v3.0.1 (`history/SPEC-v3.0.1.md`) | Như đợt C |
+
+Đợt A và B không có thay đổi database, API hay payload.
+
+### 5.9 Quy tắc `housekeepingStep` với cập nhật nhận về từ HotelOps (v3.1.0)
+
+Phân tích contract §10.3: inbound mang một `roomStatus` (`DIRTY`, `CLEANING`, `INSPECTION`, `READY`, `MAINTENANCE`, `OUT_OF_SERVICE`) cùng `cleaningCompleted`, `inspectionResult`, `blocked`, `hasOpenIssue`. Trong Simulator hiện tại `cleaningCompleted` và `hasOpenIssue` chỉ được dùng để kiểm tra điều kiện `READY` (REQ-059). Do đó HotelOps không thể diễn đạt "bảo trì còn mở và đang ở bước vệ sinh X"; `housekeepingStep` là dữ liệu cục bộ của Simulator.
+
+| Cập nhật nhận về (hợp lệ, được áp dụng) | `Room.Status` cục bộ ngay trước đó | `housekeepingStep` sau |
+| :--- | :--- | :--- |
+| `MAINTENANCE` | `MAINTENANCE` | **Giữ nguyên** (không mất tiến độ) |
+| `MAINTENANCE` | `DIRTY` / `CLEANING` / `INSPECTION` | `DIRTY` / `CLEANING` / `INSPECTION` |
+| `MAINTENANCE` | `READY` / `RESERVED` (giữ cho reservation) | `CLEAN` |
+| `MAINTENANCE` | `OUT_OF_SERVICE` | null |
+| `DIRTY`, `CLEANING`, `INSPECTION`, `OUT_OF_SERVICE` | `MAINTENANCE` | null (HotelOps quyết định trạng thái mới) |
+| `READY` (đã qua REQ-059 nên `hasOpenIssue = false`) | `MAINTENANCE` | null |
+| Bất kỳ | Không phải `MAINTENANCE` và đích không phải `MAINTENANCE` | null (không đổi) |
+| Bị từ chối, trùng `eventId`, `STALE_*`, `ROOM_STATE_CONFLICT`, `READY_CONDITION_NOT_MET` | bất kỳ | Không đổi |
+| Chỉ đổi `blocked` | bất kỳ | Không đổi |
+
+Giới hạn ghi nhận (không sửa contract): `roomStatus ≠ MAINTENANCE` kèm `hasOpenIssue = true` (trừ `READY` bị từ chối theo REQ-059) có ngữ nghĩa chưa định nghĩa; v3.1.0 giữ hành vi v3 và áp dụng `roomStatus` nhận về. Hậu quả: Simulator không biết bảo trì còn mở từ trường đó. Đây là `BL-01`, chờ Human nếu cần biểu diễn đầy đủ. Các thao tác mô phỏng mới (REQ-149, REQ-152..REQ-155) và yêu cầu hỗ trợ khách chỉ chạy ở `STANDALONE`; riêng REQ-147 (Room Move) và bảng trên vẫn áp dụng ở `INTEGRATED` vì là hệ quả của thao tác hoặc inbound hiện có.
 
 ---
 
@@ -1036,6 +1309,8 @@ Mọi response lỗi dùng đúng schema của CONSTITUTION ENG-02:
 | `CONCURRENCY_CONFLICT` | 409 | Thao tác ghi xung đột đồng thời và không hoàn tất sau số lần thử lại giới hạn |
 | `GUEST_ID_REQUIRED` | 400 | Walk-in hoặc nhận phòng thiếu số CCCD/hộ chiếu (REQ-130, REQ-132) |
 | `ROOM_RATE_NOT_CONFIGURED` | 422 | Loại phòng của phòng được chọn chưa có đơn giá trong cấu hình (REQ-126) |
+| `GUEST_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu hỗ trợ khách (REQ-173) |
+| `GUEST_REQUEST_STATE_INVALID` | 409 | Chuyển trạng thái yêu cầu hỗ trợ khách không được phép (REQ-173) |
 
 ### 6.3 Nguyên tắc xử lý
 
@@ -1135,7 +1410,7 @@ Ký hiệu: **[SA]** chỉ kiểm chứng được ở Standalone Mode; **[IN]**
 | AC-055 | SA | **Given** database test cô lập có phòng `AVAILABLE`, **When** áp dụng migration v2.0.0 sau backup, **Then** các phòng đó `DIRTY` (kể cả `203`), không phòng nào thành `READY`, trạng thái khác và booking không đổi; **When** khôi phục backup, **Then** dữ liệu trở về như trước migration |
 | AC-056 | SA+IN | **Given** phòng `MAINTENANCE`, **When** tạo reservation, **Then** `ROOM_BLOCKED`; **When** nhận phòng, walk-in hoặc chọn làm phòng đích chuyển phòng, **Then** `ROOM_NOT_READY`; `message` nêu phòng đang bảo trì; dữ liệu không đổi |
 | AC-057 | SA | **Given** phòng `RESERVED` giữ cho booking A, **When** mô phỏng `MAINTENANCE`, **Then** phòng `MAINTENANCE`, liên kết giữ phòng bị xóa, A vẫn `RESERVED`; **Given** phòng `OCCUPIED`, **When** mô phỏng bất kỳ, **Then** bị từ chối và dữ liệu không đổi |
-| AC-058 | SA | **Given** phòng `MAINTENANCE`, **When** mô phỏng `DIRTY`, `CLEANING`, `INSPECTION`, `OUT_OF_SERVICE`, hoặc `READY` với `maintenanceResolved = true` và không bị block, **Then** thành công; **When** mô phỏng `READY` thiếu `maintenanceResolved = true`, **Then** `READY_CONDITION_NOT_MET`; **Given** phòng bị block, **When** mô phỏng `READY`, **Then** `READY_CONDITION_NOT_MET` |
+| AC-058 | SA | **Given** phòng `MAINTENANCE`, **When** mô phỏng `OUT_OF_SERVICE`, **Then** thành công; các đích khác theo REQ-115, REQ-158 và AC-104 (v3.1.0 thu hẹp); **Given** phòng bị block, **When** mô phỏng `READY`, **Then** `READY_CONDITION_NOT_MET` |
 | AC-059 | SA+IN | **Given** booking `IN_HOUSE`, **When** chuyển phòng với `INSPECTION_REQUIRED`, **Then** phòng nguồn `INSPECTION`, phòng đích `OCCUPIED`, `turnoverNo` nguồn +1, `turnoverNo` đích không đổi, đúng một `ROOM_MOVE` có `sourceRoomCondition`, lịch sử ghi điều kiện |
 | AC-060 | SA+IN | **When** chuyển phòng với `USED`, **Then** phòng nguồn `DIRTY` và các bất biến của AC-059 giữ nguyên |
 | AC-061 | SA+IN | **When** chuyển phòng với `MAINTENANCE_REQUIRED` và lý do hợp lệ, **Then** phòng nguồn `MAINTENANCE`, lý do có trong lịch sử và payload; **When** lý do rỗng, **Then** `400 VALIDATION_ERROR` và dữ liệu không đổi |
@@ -1149,7 +1424,7 @@ Ký hiệu: **[SA]** chỉ kiểm chứng được ở Standalone Mode; **[IN]**
 | AC-069 | SA | **Given** trình duyệt ở múi giờ UTC lúc 17:30Z, **When** mở form/drawer, **Then** ngày nghiệp vụ là ngày `Asia/Ho_Chi_Minh` (ngày hôm sau theo UTC) |
 | AC-070 | SA+IN | **Given** Integrated Mode, **When** mở Settings, **Then** nút reset bị vô hiệu hóa kèm lý do; API vẫn trả `RESET_NOT_ALLOWED` |
 | AC-071 | SA | **When** mô phỏng chuyển trạng thái ngoài bảng §5.5, **Then** `VALIDATION_ERROR`; **When** mô phỏng hợp lệ, **Then** nguồn trạng thái `SIMULATED`; **Given** Integrated Mode, **When** mô phỏng, **Then** bị từ chối |
-| AC-072 | SA | **When** Room Board hiển thị, **Then** số "phòng trống" và số "sẵn sàng đón khách" tách biệt, phòng `DIRTY` được tính là trống nhưng không sẵn sàng |
+| AC-072 | SA | **When** Room Board hiển thị, **Then** số "phòng trống" được hiển thị riêng; `readyForGuest` ở API/backend giữ nguyên và phòng `DIRTY` được tính là trống nhưng không sẵn sàng; bộ đếm "sẵn sàng đón khách" trên giao diện có thể bị bỏ theo REQ-163 và AC-093 |
 
 ### 7.4b Booking Information (v3.0.0)
 
@@ -1174,6 +1449,40 @@ Ký hiệu: **[SA]** chỉ kiểm chứng được ở Standalone Mode; **[IN]**
 | AC-089 | SA | **When** mở popup Walk-in, **Then** CCCD bắt buộc, nguồn cố định, không có OTA/giờ đến, ngày nhận hôm nay chỉ đọc; **When** xem ở 1440 px và 390 px, **Then** hai cột / một cột, không cuộn ngang, header và footer truy cập được |
 | AC-090 | SA | **When** mở chi tiết booking, **Then** hiển thị năm nhóm, tài chính gắn nhãn mô phỏng và định dạng VND, giấy tờ che một phần; danh sách Bookings chỉ hiển thị thông tin cốt lõi |
 | AC-091 | SA | **Given** database test cô lập chứa booking cũ, **When** áp migration v3.0.0 sau backup, **Then** số booking, sự kiện, lịch sử chuyển phòng, bản ghi nhận về không đổi, `AdultCount = GuestCount`, `ChildCount = 0`, cột mới khác rỗng; **When** khôi phục backup, **Then** dữ liệu trở về như trước migration |
+
+### 7.4c Vệ sinh/bảo trì độc lập, lý do chuyển phòng, nhãn và yêu cầu hỗ trợ (v3.1.0)
+
+| ID | Mode | Given / When / Then |
+| :--- | :--- | :--- |
+| AC-092 | SA+IN | **Given** Room Board và form Room Move, **When** hiển thị, **Then** `DIRTY` là "Cần dọn dẹp"; radio `USED` ghi "Khách đã sử dụng phòng" (xem trước và lịch sử Room Move ghi "Cần dọn dẹp" cho trạng thái phòng nguồn); giá trị enum `DIRTY`, `USED`, payload và API không đổi (đợt A) |
+| AC-093 | SA+IN | **Given** phòng `READY` không block, **When** hiển thị, **Then** chỉ một badge "Sẵn sàng", không có "Đón khách được"/"Chưa đón khách"; phòng `READY` đang block có thêm badge "Khóa"; kết quả soát bộ đếm sẵn sàng đón khách được ghi vào evidence; `isReadyForGuest`/`readyForGuest` ở API không đổi (đợt A) |
+| AC-094 | SA+IN | **Given** booking `IN_HOUSE`, **When** mở form Room Move, **Then** có đúng bốn radio, "Khách đã sử dụng phòng" được chọn sẵn; **When** chọn "Khách chưa sử dụng phòng"/"Khách đã sử dụng phòng"/"Khách thấy phòng không sạch"/"Phòng cần bảo trì" và gửi, **Then** `sourceRoomCondition` lần lượt là `UNUSED_CONFIRMED`/`USED`/`USED`/`MAINTENANCE_REQUIRED`, phòng nguồn lần lượt không đổi/`DIRTY`/`DIRTY`/`MAINTENANCE`; với lựa chọn thứ ba `reason` trong lịch sử và payload `ROOM_MOVE` là "Khách thấy phòng không sạch" (kèm ": ghi chú" nếu có); không đổi API/DB (đợt B) |
+| AC-095 | SA+IN | **Given** lý do (kể cả phần lý do nhanh) có tổng > 500 ký tự, **When** gửi, **Then** giao diện chặn gửi; **Given** "Phòng cần bảo trì" không có ghi chú, **Then** bị chặn/từ chối theo REQ-102; bốn nhánh Room Move cũ vẫn đúng AC-059..AC-065 (đợt B) |
+| AC-096 | SA | **Trường hợp A.** **Given** phòng `CLEANING` rồi vào `MAINTENANCE` (step `CLEANING`), **When** mô phỏng bước `INSPECTION` rồi `CLEAN`, **Then** `Room.Status` vẫn `MAINTENANCE`, step `CLEAN` được bảo toàn, phòng không `READY`, Room Board chỉ ghi "Đang bảo trì" không dòng phụ; **When** hoàn thành bảo trì chọn "Không, giữ nguyên", **Then** phòng `READY` (đợt C) |
+| AC-097 | SA | **Trường hợp B.** **Given** phòng `MAINTENANCE` step `CLEANING`, **When** hoàn thành bảo trì chọn "Không, giữ nguyên", **Then** `Room.Status = CLEANING`, step null, không `READY`, không tự xác nhận sạch; **When** tiếp tục `INSPECTION` rồi `READY` theo §5.5, **Then** thành công. Tương tự step `DIRTY`/null → `DIRTY` và step `INSPECTION` → `INSPECTION` (đợt C) |
+| AC-098 | SA | **Trường hợp C.** **Given** phòng `MAINTENANCE` bất kỳ step, **When** hoàn thành bảo trì chọn "Có, cần vệ sinh lại", **Then** `Room.Status = DIRTY`, step null, không `READY` cho tới khi đi qua `CLEANING` → `INSPECTION` → `READY` hiện có (đợt C) |
+| AC-099 | SA | **Trường hợp D.** **Given** phòng `READY` không block rồi vào `MAINTENANCE` (step `CLEAN`), **When** hoàn thành bảo trì chọn "Không, giữ nguyên", **Then** `Room.Status = READY`, `turnoverNo` không đổi, không phải dọn lại; **Given** phòng đang block, **Then** kết quả `INSPECTION`, không `READY`, cờ block giữ nguyên (đợt C) |
+| AC-100 | SA | **Kiểm tra không đạt.** **Given** phòng `MAINTENANCE` step `INSPECTION`, **When** mô phỏng bước `DIRTY`, **Then** step `DIRTY`, `Room.Status` vẫn `MAINTENANCE`, phải đi lại `CLEANING` → `INSPECTION` → `CLEAN`; **Given** phòng `INSPECTION` ngoài bảo trì, **When** mô phỏng `DIRTY`, **Then** theo §5.5 v3, step null; không đường nào đưa phòng `READY` khi `INSPECTION` chưa đạt (đợt C) |
+| AC-101 | SA | **When** mở popup hoàn thành bảo trì, **Then** hai radio không chọn sẵn và nút xác nhận bị vô hiệu tới khi chọn; ô tick `maintenanceResolved` không còn; **When** API hoàn thành bảo trì thiếu hoặc sai kiểu `recleanRequired`, **Then** `400 VALIDATION_ERROR` và dữ liệu không đổi; **Given** phòng `MAINTENANCE`, **When** mở Room Board/Integration Data, **Then** thao tác mô phỏng bước vệ sinh (`CLEANING`, `INSPECTION`, `CLEAN`, quay về `DIRTY`) thực hiện được từ giao diện, giao diện gọi API mới thay API cũ để thoát bảo trì, và các thao tác mô phỏng v3 khác vẫn hoạt động (đợt C) |
+| AC-102 | SA+IN | **Given** phòng `DIRTY`/`CLEANING`/`INSPECTION`/`READY`/`RESERVED` vào `MAINTENANCE`, **Then** step lần lượt `DIRTY`/`CLEANING`/`INSPECTION`/`CLEAN`/`CLEAN` (`RESERVED` còn xóa liên kết giữ phòng, booking vẫn `RESERVED`); **When** Room Move `MAINTENANCE_REQUIRED`, **Then** phòng nguồn `MAINTENANCE` step `DIRTY` ở cả hai chế độ; **Given** phòng `MAINTENANCE` có step null (dữ liệu v3), **Then** dòng phụ "Cần dọn dẹp" và hoàn thành bảo trì "Không, giữ nguyên" cho `DIRTY` (đợt C) |
+| AC-103 | SA+IN | **Given** mọi đường làm `Room.Status` khác `MAINTENANCE` (check-out, reservation, hủy reservation, nhận phòng, walk-in, Room Move vào phòng đích và rời phòng nguồn không bảo trì, mô phỏng, hoàn thành bảo trì, inbound, Reset Simulation), **Then** `housekeepingStep` là null sau thao tác; không đường nào để step khác null khi `Room.Status ≠ MAINTENANCE` (đợt C) |
+| AC-104 | SA | **Given** phòng `MAINTENANCE` step `DIRTY`, **When** gọi API mô phỏng cũ với đích `READY` (có hoặc không `maintenanceResolved`), **Then** `READY_CONDITION_NOT_MET`; đích `CLEANING`/`INSPECTION` khác bước đã lưu hoặc thiếu `maintenanceResolved = true`, **Then** `VALIDATION_ERROR`; đích `DIRTY` với `maintenanceResolved = true` thành công; **Given** step `CLEAN`, không block, **When** đích `READY` với `maintenanceResolved = true`, **Then** `READY`; đích `OUT_OF_SERVICE` thành công (đợt C) |
+| AC-105 | SA | **Given** phòng `OCCUPIED`, **When** mô phỏng bước vệ sinh hoặc hoàn thành bảo trì, **Then** bị từ chối, dữ liệu không đổi; **Given** phòng `MAINTENANCE` bị block, **Then** không đường nào cho `READY`; block, occupancy, booking và `turnoverNo` không bị bỏ qua (đợt C) |
+| AC-106 | IN | **Given** `INTEGRATED`, **When** mô phỏng bước vệ sinh hoặc hoàn thành bảo trì, **Then** `DELIVERY_STATE_INVALID`; **When** nhận inbound theo bảng §5.9 (`MAINTENANCE` lặp lại giữ step; `MAINTENANCE` từ `CLEANING` lưu `CLEANING`; từ `READY` lưu `CLEAN`; `CLEANING`/`DIRTY`/`INSPECTION`/`OUT_OF_SERVICE`/`READY` hợp lệ xóa step; bị từ chối hoặc duplicate không đổi step), **Then** đúng từng dòng; integration contract không đổi; kiểm chứng phía HotelOps là `[IN]` `BLOCKED` (BL-01) (đợt C) |
+| AC-107 | SA | **Given** database test cô lập, **When** áp migration đợt C sau backup, **Then** thêm đúng một trường nullable, mọi phòng step null, số phòng theo trạng thái, `turnoverNo`, `isBlocked`, booking không đổi; khôi phục backup trả dữ liệu về như trước (đợt C) |
+| AC-108 | SA+IN | **Given** mọi thao tác mô phỏng đang hoạt động ở v3.0.1 (reservation, check-in, walk-in, check-out, hủy, Room Move bốn nhánh, mô phỏng `DIRTY`/`CLEANING`/`INSPECTION`/`READY`/`MAINTENANCE`, Reset, Booking Information), **When** chạy lại bộ kiểm thử, **Then** hành vi không đổi ngoại trừ các thay đổi có chủ ý ở REQ-115, REQ-158, REQ-160..REQ-165 |
+| AC-109 | SA | **Given** booking `IN_HOUSE`, **When** tạo yêu cầu `ADD_TOWEL` số lượng 2, **Then** yêu cầu `RECEIVED`, lưu `bookingId` và `roomId` hiện tại; **When** `IN_PROGRESS` rồi `COMPLETED`, hoặc `RECEIVED` → `COMPLETED` trực tiếp, **Then** `updatedAt`/`closedAt` được ghi (đợt D) |
+| AC-110 | SA | **When** tạo yêu cầu cho booking `RESERVED`/`CHECKED_OUT`/`CANCELLED`, **Then** `BOOKING_STATUS_INVALID`; loại không hợp lệ, số lượng ngoài 1..20 hoặc thiếu, số lượng ở `ROOM_CLEANING`/`EQUIPMENT_ISSUE`/`OTHER`, ghi chú rỗng với `ADD_PERSONAL_ITEM`/`EQUIPMENT_ISSUE`/`OTHER`, ghi chú > 500 ký tự, **Then** `400 VALIDATION_ERROR`; không có bản ghi mới (đợt D) |
+| AC-111 | SA | **When** chuyển từ `COMPLETED`/`CANCELLED` sang trạng thái khác, **Then** `409 GUEST_REQUEST_STATE_INVALID`; `RECEIVED`/`IN_PROGRESS` → `CANCELLED` thành công; id không tồn tại → `404 GUEST_REQUEST_NOT_FOUND` (đợt D) |
+| AC-112 | SA | **When** tạo và xử lý yêu cầu `ROOM_CLEANING` hoặc `EQUIPMENT_ISSUE`, **Then** `Room.Status`, `housekeepingStep`, `isBlocked`, `turnoverNo`, booking không đổi và không có `BookingEvent`/bản ghi gửi đi mới (đợt D) |
+| AC-113 | SA | **Given** yêu cầu chưa đóng của booking X ở phòng 101, **When** X chuyển sang 102 hoặc trả phòng, **Then** yêu cầu giữ nguyên trạng thái, `roomId` vẫn là 101, vẫn hoàn thành hoặc hủy được; truy vấn theo booking và theo phòng 101 đều thấy yêu cầu; lịch sử theo booking trên trang chi tiết booking và theo phòng 101 trong panel chi tiết phòng đều hiển thị yêu cầu trên giao diện (đợt D) |
+| AC-114 | IN | **Given** `INTEGRATED`, **When** tạo hoặc đổi trạng thái yêu cầu, **Then** `DELIVERY_STATE_INVALID`, dữ liệu không đổi; đọc lịch sử vẫn được (đợt D) |
+| AC-115 | SA | **When** xác nhận Reset Simulation, **Then** bản ghi yêu cầu bị xóa, phạm vi hiển thị kèm số bản ghi này; không xác nhận thì giữ nguyên; `INTEGRATED` vẫn `RESET_NOT_ALLOWED` (đợt D) |
+| AC-116 | SA | **Given** database test cô lập, **When** áp migration đợt D sau backup, **Then** thêm bảng rỗng, không đổi dữ liệu hiện có; khôi phục backup trả về như trước (đợt D) |
+| AC-118 | SA | **When** chọn một booking từ danh sách Bookings hoặc nút chuyển phòng ở Room Board, **Then** trình duyệt chuyển tới `/bookings/<mã>` (có `?action=move` cho chuyển phòng) và không còn ngăn trượt bên cạnh; **When** truy cập `/bookings?booking=<mã>`, **Then** chuyển hướng sang trang mới (đợt B) |
+| AC-119 | SA | **Given** màn hình ≥ 1024px, **When** mở trang chi tiết booking `IN_HOUSE`, **Then** thông tin booking ở cột trái; thao tác và Lịch sử ở cột phải; **Given** màn hình < 1024px, **Then** xếp một cột theo thứ tự thông tin, thao tác, lịch sử; không cuộn ngang ở 1440px và 390px (đợt B) |
+| AC-120 | SA | **Given** màn hình ≥ 1024px, **When** bấm nút thu gọn thanh bên, **Then** thanh bên chỉ còn biểu tượng, nội dung mở rộng theo; tải lại trang vẫn giữ trạng thái; bấm lại thì mở rộng; chỉ báo chế độ vẫn mở cài đặt (đợt B) |
+| AC-117 | IN | **Given** yêu cầu hỗ trợ khách, **When** kiểm tra tích hợp HotelOps, **Then** `BLOCKED` (BL-02): Simulator không gửi event nào cho loại này; không được coi là hoàn thành |
 
 ### 7.5 Requirement Traceability
 
@@ -1200,6 +1509,11 @@ Ký hiệu: **[SA]** chỉ kiểm chứng được ở Standalone Mode; **[IN]**
 | REQ-135..REQ-137 | FR-15 | HD-04.4, HD-04.6, HD-04.8 | AC-084..AC-086 |
 | REQ-138..REQ-142 | FR-15 | brief UI | AC-088..AC-090 |
 | REQ-143, NFR-018, NFR-019 | FR-15 | HD-04.7 | AC-074, AC-086, AC-091 |
+| REQ-144..REQ-159 | FR-14b | HD-v31-01, HD-v31-04..HD-v31-07 | AC-096..AC-108 |
+| REQ-160..REQ-165 | FR-14c | HD-v31-03, HD-v32-02, HD-v31-06 | AC-092, AC-093, AC-096, AC-101, AC-102 |
+| REQ-166, REQ-167 | FR-14c | HD-v32-02 | AC-094, AC-095 |
+| REQ-182..REQ-184 | FR-17 | HD-v32-01, HD-v32-03 | AC-118..AC-120 |
+| REQ-168..REQ-181 | FR-16 | HD-v31-08 | AC-109..AC-117 |
 | NFR-005, NFR-006, NFR-017 | — | Concurrency | AC-053 |
 
 ---
@@ -1208,7 +1522,7 @@ Ký hiệu: **[SA]** chỉ kiểm chứng được ở Standalone Mode; **[IN]**
 
 ### 8.1 Ngoài phạm vi sản phẩm
 
-Thanh toán, giá động, quản trị doanh thu, cổng khách hàng, loyalty, quản lý khách hàng chuyên sâu, quản lý tài sản, quản lý vật tư, quản lý nhân sự, phân công cleaning task, stay-over cleaning, deep cleaning, no-show, do not disturb, yêu cầu dọn phòng từ khách, message broker, Kafka, RabbitMQ, microservices, background worker, auto-retry phức tạp, WebSocket, báo cáo sâu, ghi trực tiếp database HotelOps.
+Thanh toán, giá động, quản trị doanh thu, cổng khách hàng, loyalty, quản lý khách hàng chuyên sâu, quản lý tài sản, quản lý vật tư, quản lý nhân sự, phân công cleaning task, stay-over cleaning, deep cleaning, no-show, do not disturb, tích hợp yêu cầu hỗ trợ khách với HotelOps (BL-02), kho vật tư, nhân viên và phân công cho yêu cầu hỗ trợ, bảng lý do chuyển phòng riêng, message broker, Kafka, RabbitMQ, microservices, background worker, auto-retry phức tạp, WebSocket, báo cáo sâu, ghi trực tiếp database HotelOps.
 
 ### 8.2 Ngoài phạm vi MVP của Simulator
 
@@ -1218,7 +1532,7 @@ Thanh toán, giá động, quản trị doanh thu, cổng khách hàng, loyalty,
 | Stay-over cleaning | Thuộc nghiệp vụ Housekeeping của HotelOps, không phải nguồn dữ liệu của Simulator |
 | No-show | Cần business rule chưa được xác minh |
 | Do Not Disturb | Cần business rule chưa được xác minh |
-| Guest Cleaning Request | Cần luồng tiếp nhận từ khách, ngoài phạm vi |
+| Guest Cleaning Request tích hợp HotelOps | v3.1.0 chỉ hỗ trợ yêu cầu hỗ trợ khách cục bộ ở Standalone (FR-16); contract với HotelOps chưa có nên `BLOCKED` (BL-02) |
 | Room Move cho booking `RESERVED` | FR-06 chỉ áp dụng cho khách đang lưu trú (C-07) |
 | Quản lý room issue và room block | Thuộc HotelOps; Simulator chỉ nhận cờ trạng thái |
 | Tạo Cleaning Task, gán nhân viên, cấp vật tư | Thuộc HotelOps; Simulator không gửi các field này |
@@ -1396,6 +1710,10 @@ Không yêu cầu thay đổi schema nghiệp vụ, không yêu cầu xóa dữ 
 
 ---
 
+### 10.5 Ghi chú v3.1.0 — không đổi contract
+
+v3.1.0 **không** đổi endpoint, `eventType`, `schemaVersion` hay shape payload §10.2 và §10.3. `housekeepingStep` và `GuestRequest` là dữ liệu cục bộ, không gửi HotelOps. Phân tích ngữ nghĩa inbound và giới hạn `BL-01` ở §5.9; tích hợp yêu cầu hỗ trợ khách `BLOCKED` (BL-02) cho tới khi Human xác nhận contract.
+
 ## 11. Adversarial Quality Pass
 
 ### 11.1 Pre-mortem
@@ -1437,6 +1755,10 @@ Không yêu cầu thay đổi schema nghiệp vụ, không yêu cầu xóa dữ 
 | RR-09 | Client cũ tạo reservation/walk-in chỉ với `guestCount`, không có điện thoại/`adultCount` bị từ chối 400 | Thấp | Breaking change có chủ ý (AS-15); frontend, test và E2E cập nhật cùng phiên bản |
 | RR-10 | Dữ liệu cá nhân (giấy tờ, điện thoại, email) lưu rõ trong database cục bộ | Trung bình | Chỉ chạy cục bộ (RR-01); không log, không gửi HotelOps, che một phần trên giao diện; chỉ dùng dữ liệu giả cho test và ảnh chụp |
 | RR-11 | Migration thêm cột vào bảng có dữ liệu thật | Trung bình | Diễn tập trên DB cô lập, Human Migration Gate, backup `COPY_ONLY` + `CHECKSUM`, rollback bằng restore (§5.7) |
+| RR-12 | HotelOps không biết `housekeepingStep`; inbound `roomStatus ≠ MAINTENANCE` kèm `hasOpenIssue = true` làm Simulator mất nghĩa vụ bảo trì (BL-01) | Trung bình | Ghi nhận giới hạn §5.9; không sửa contract; chờ Human quyết định nếu cần biểu diễn đầy đủ |
+| RR-13 | Có nhiều đường đổi `Room.Status` nên dễ để `housekeepingStep` sai | Trung bình | REQ-145, AC-103 kiểm tra từng đường; test bất biến |
+| RR-14 | API mô phỏng cũ từ `MAINTENANCE` bị thu hẹp (AS-24) có thể làm client cũ nhận 400/422 | Thấp | Thay đổi có chủ ý để không có đường bỏ qua; frontend cập nhật cùng đợt C |
+| RR-15 | Hai migration mới (đợt C, D) trên `BookingSimulatorDB` | Trung bình | Human Migration Gate riêng, backup, diễn tập, rollback bằng restore (§5.8) |
 
 ---
 
@@ -1445,7 +1767,18 @@ Không yêu cầu thay đổi schema nghiệp vụ, không yêu cầu xóa dữ 
 - **Locked scope**: ba màn hình chính (Room Board, Bookings, Integration Data) cùng Settings/Reset; năm sự kiện nghiệp vụ Reservation, Check-in, Walk-in, Check-out, Room Move, Cancellation; trao đổi hai chiều REST với HotelOps; hai chế độ Standalone và Integrated; reset dữ liệu mô phỏng.
 - **Locked scope bổ sung v2.0.0**: trạng thái `MAINTENANCE`, bỏ `AVAILABLE`, Room Move bốn nhánh `sourceRoomCondition`, payload schema `1.1`; không thêm màn hình.
 - **Locked scope bổ sung v3.0.0**: thông tin khách, kênh đặt phòng, số người lớn/trẻ em, giờ dự kiến, tài chính mô phỏng (đơn giá theo cấu hình, tổng dự kiến, cọc), giấy tờ bắt buộc khi nhận phòng và walk-in, truy vấn phòng khả dụng, popup Reservation/Walk-in và chi tiết booking theo nhóm; không thêm màn hình, không thêm bảng, không đổi payload tích hợp.
-- **Deferred work**: Early Check-in, Extend Stay, Stay-over, No-show, Do Not Disturb, Guest Cleaning Request, room move cho booking `RESERVED`, quản lý room issue và room block, tạo Cleaning Task và phân công, xác thực nhiều người dùng, đồng bộ theo lịch, maintenance task/checklist/tài sản/nhân sự, tự gửi sự kiện `PENDING` của Standalone (I-06).
+- **Locked scope bổ sung v3.1.0**: vệ sinh và bảo trì độc lập qua một trường nullable `housekeepingStep` (giữ tám trạng thái), popup hoàn thành bảo trì, thu gọn nhãn, lý do chuyển phòng nhanh, yêu cầu hỗ trợ khách cục bộ Standalone; không thêm màn hình hay sidebar; không đổi payload tích hợp; không phục hồi mô hình bốn chiều của v4.
+- **Locked scope bổ sung v3.2.0**: chi tiết booking là trang riêng `/bookings/:bookingCode` (không còn ngăn trượt), bốn lựa chọn tình trạng phòng nguồn khi Room Move, thanh bên thu gọn được; chỉ giao diện, không đổi API, payload, database hay integration contract. Đây là mở rộng có chủ ý của "ba màn hình chính": thêm route chi tiết booking, không thêm menu.
+- **Đợt giao hàng v3.1.0** (mỗi đợt dừng tại Human Checkpoint để Project Owner nghiệm thu trên trình duyệt trước khi sang đợt sau; PLAN/TASKS chưa cập nhật):
+
+  | Đợt | Phạm vi | REQ | Database | Human Checkpoint |
+  | :--- | :--- | :--- | :--- | :--- |
+  | A | Thu gọn nhãn giao diện | REQ-160..REQ-163 | không | Nghiệm thu AC-092, AC-093 |
+  | B | Tình trạng phòng nguồn bốn lựa chọn, trang chi tiết booking, thanh bên thu gọn | REQ-166, REQ-167, REQ-182..REQ-184 | không | Nghiệm thu AC-094, AC-095, AC-118..AC-120 |
+  | C | Vệ sinh và bảo trì độc lập | REQ-144..REQ-159, REQ-164, REQ-165 | thêm 1 trường nullable (Gate) | Nghiệm thu AC-096..AC-108 |
+  | D | Yêu cầu hỗ trợ khách | REQ-168..REQ-181 | thêm 1 bảng (Gate) | Nghiệm thu AC-109..AC-117 |
+
+- **Deferred work**: Early Check-in, Extend Stay, Stay-over, No-show, Do Not Disturb, tích hợp Guest Request với HotelOps (BL-02), biểu diễn đầy đủ bảo trì còn mở trong contract (BL-01), room move cho booking `RESERVED`, quản lý room issue và room block, tạo Cleaning Task và phân công, xác thực nhiều người dùng, đồng bộ theo lịch, maintenance task/checklist/tài sản/nhân sự, tự gửi sự kiện `PENDING` của Standalone (I-06).
 - **Known Issues (không sửa trong v2.0.0)**: I-06, I-08, I-15, I-16, I-17 (`sourceTurnoverNo` chưa lưu trong lịch sử), I-29 deferred theo brief; các mục I-03..I-05, I-07, I-09..I-11, I-13, I-14, I-18..I-23, I-27 giữ là Known Issue trong `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md` §11. I-01, I-02 được giải quyết bằng việc bỏ `AVAILABLE`; I-10 được hợp thức hóa bởi §5.5; I-12 bởi REQ-042; I-24, I-25, I-26, I-28 bởi REQ-099, REQ-113, REQ-112, REQ-106.
 - **Change path**: `/sdd-update --feature=booking-simulator --artifact=spec --bump=<patch|minor|major> --reason="..."`
 - **Lock boundary**: chỉ khóa phạm vi feature này. Không khóa công việc khác của dự án.
@@ -1463,17 +1796,22 @@ Không yêu cầu thay đổi schema nghiệp vụ, không yêu cầu xóa dữ 
 | `3.0.0` | 2026-12-06 | **Breaking.** Booking Information Enhancement: đảo ngược REQ-014 và §1.3 (cho phép tài chính mô phỏng tối thiểu); thêm thông tin khách, `bookingChannel`, `adultCount`/`childCount`, giờ dự kiến, đơn giá theo cấu hình, tổng dự kiến, tiền cọc mô phỏng, `actualCheckInAt`; giấy tờ bắt buộc cho walk-in và mọi đường nhận phòng; truy vấn phòng khả dụng; xử lý booking cũ không dữ liệu giả; payload tích hợp không đổi. Sửa REQ-008, REQ-012, REQ-014, REQ-015, REQ-021, REQ-045, REQ-049, REQ-099; thêm REQ-117..REQ-143, NFR-018, NFR-019; thêm AC-073..AC-091; thêm mã lỗi `GUEST_ID_REQUIRED`, `ROOM_RATE_NOT_CONFIGURED`; thêm §5.6, §5.7, HD-04, C-33..C-45, AS-12..AS-18, RR-09..RR-11. Tổng: 143 REQ, 19 NFR, 91 AC. Không thêm màn hình, không đổi stack. HD-04 do Human cung cấp |
 | `3.0.1` | 2026-12-06 | Patch theo HD-06: nhận phòng cho booking cũ có thể bổ sung số điện thoại còn thiếu cùng giấy tờ (REQ-131, REQ-132, REQ-136, AC-082, AC-084). Không thêm REQ/AC, không đổi schema, payload hay mã lỗi |
 | `2.0.0` | 2026-12-06 | **Breaking.** Bỏ `AVAILABLE`, thêm `MAINTENANCE` (tám trạng thái); migration `AVAILABLE` → `DIRTY` có backup; Room Move bốn nhánh `sourceRoomCondition` bắt buộc; payload outbound `schemaVersion = "1.1"` thêm `sourceRoomCondition`, `reason`; inbound nhận `"1.0"`/`"1.1"` và `MAINTENANCE`; I-12 hủy reservation giữ phòng bị block; ghi HD-03 (AS-11 approved, điều kiện migration/simulation, làm rõ I-12 và payload). Sửa REQ-016, REQ-022, REQ-031, REQ-033, REQ-035, REQ-038, REQ-042, REQ-070, REQ-089, REQ-096; thêm REQ-098..REQ-116; sửa AC-006, AC-011, AC-041, AC-046, AC-051; thêm AC-054..AC-072; thêm §5.4, §5.5, H-07, H-08, RR-06..RR-08. Tổng: 116 REQ, 17 NFR, 72 AC. Không thêm màn hình, không đổi stack. HD-02, HD-03 do Human cung cấp |
+| `3.1.0` | 2026-12-06 | **Minor (additive trên v3.0.1).** Vệ sinh và bảo trì độc lập qua trường nullable `housekeepingStep` (FR-14b, REQ-144..REQ-159, §5.5, §5.9); nhãn giao diện và lý do chuyển phòng nhanh (FR-14c, REQ-160..REQ-167); yêu cầu hỗ trợ khách cục bộ Standalone (FR-16, REQ-168..REQ-181, thực thể `GuestRequest`). Sửa REQ-107, REQ-115, AC-058, AC-072, §8, §12; thêm mã lỗi `GUEST_REQUEST_NOT_FOUND`, `GUEST_REQUEST_STATE_INVALID`; thêm §5.8, §5.9, §10.5, HD-v31-01..08, AS-19..AS-28, BL-01, BL-02, RR-12..RR-15, AC-092..AC-117. Tổng: 181 REQ, 19 NFR, 117 AC. Contract tích hợp, tám trạng thái, endpoint và payload hiện có không đổi; không phục hồi v4. Hai migration (đợt C, D) chờ Human Migration Gate riêng |
+
+| `3.2.0` | 2026-12-07 | **Minor (additive giao diện trên v3.1.0).** Theo yêu cầu Human: chi tiết booking thành trang riêng hai cột (REQ-182, sửa REQ-045, REQ-178); Room Move còn bốn lựa chọn tình trạng phòng nguồn thay ô tick lý do nhanh (viết lại REQ-166, REQ-167; sửa REQ-161, AC-092, AC-094, AC-095); thanh bên thu gọn được (REQ-183, REQ-184). Thêm HD-v32-01..03, FR-17, AC-118..AC-120. Tổng: 184 REQ, 19 NFR, 120 AC. Không đổi API, payload, database, integration contract; không cần migration |
 
 ---
 
 ## Change Impact Record
 
-- Changed intent, requirement, architecture, or task assumption: booking có thêm thông tin khách (điện thoại, email, giấy tờ), kênh đặt phòng và mã OTA, `adultCount`/`childCount`, giờ đến/trả dự kiến và tài chính mô phỏng (đơn giá theo cấu hình loại phòng, tổng dự kiến, cọc); REQ-014 và §1.3 của v2.0.0 bị đảo ngược có chủ ý; walk-in và mọi đường nhận phòng yêu cầu giấy tờ; thêm truy vấn chi nhánh/loại phòng/phòng khả dụng; popup Reservation/Walk-in và chi tiết booking được thiết kế lại; booking cũ giữ nguyên, không có dữ liệu giả. Không đổi actor, technology stack, số màn hình hay payload tích hợp.
-- Feature Lock boundary affected: Locked scope mở rộng có kiểm soát (§12). Không thêm Deferred work mới ngoài Out of Scope §8.2.
-- Material state-change classification: DB schema (13 cột mới trên `Bookings`), data migration (backfill `AdultCount`/`ChildCount`), public API contract (request reservation/walk-in/check-in và response booking, thêm truy vấn khả dụng, hai mã lỗi mới), booking state transition (walk-in và check-in), dữ liệu cá nhân (giấy tờ, điện thoại, email), business state (`BookingSimulatorDB`).
-- Downstream artifacts invalidated: `PLAN.md` (Booking entity, EF configuration, migration, config đơn giá, CreateReservation/WalkIn/CheckIn handler, truy vấn khả dụng, contract, mapper, logging, frontend BookingFormModal/BookingDetailDrawer/BookingsPage/RoomBoardPage/api-client/labels); `TASKS.md` (thêm task mới từ T032, không làm lại T001..T031); test backend (reservation, walk-in, check-in, legacy, outbound, migration) và frontend (unit, E2E trên DB cô lập); `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`; `.sdd/README.md`.
-- Required trace, test, and sync actions: sau khi Spec được duyệt chạy `/sdd-update --feature=booking-simulator --artifact=plan --bump=major` rồi `/sdd-update --feature=booking-simulator --artifact=tasks`; cập nhật `@ears` cho REQ sửa/mới; Human Migration Gate trước khi áp migration lên `BookingSimulatorDB`; chín exact command của `.sdd/architecture-profile.md`; `/sdd-trace --feature=booking-simulator`; `/sdd-sync`.
-- Review follow-up: Human Final Review của `tranc (Project Owner)` cho `SPEC.md` v3.0.0 (HD-04 đã ghi nhận; AS-12..AS-18 cần xác nhận); downstream execution bị chặn tới khi có `APPROVED`.
+- Changed intent, requirement, architecture, or task assumption: giao diện theo yêu cầu Human 2026-12-07 — (1) chi tiết booking là trang riêng `/bookings/:bookingCode` hai cột thay ngăn trượt (REQ-182; sửa REQ-045, REQ-178); (2) tình trạng phòng nguồn Room Move còn bốn lựa chọn, thay ô tick lý do nhanh và nhãn "Cần vệ sinh lại" (REQ-166, REQ-167, REQ-161); (3) thanh bên thu gọn được (REQ-183). Không đổi actor, stack, tám trạng thái, API, payload, integration contract hay database.
+- Feature Lock boundary affected: mở rộng giao diện có kiểm soát trong §12 (thêm route chi tiết booking, không thêm menu); không đổi deferred work, BL-01, BL-02.
+- Material state-change classification: UI contract (route, bố cục, nhãn, bốn lựa chọn, thanh bên). Không có DB schema, public API, room state transition hay business-data mutation mới.
+- Downstream artifacts invalidated: `PLAN.md` §18 (cập nhật cùng lượt này), `TASKS.md` (T059, T060 và Execution Record A2 đã phản ánh); code đã triển khai trước SPEC theo yêu cầu Human: `BookingDetailPage.tsx`, `BookingDetailDrawer.tsx` (nay là thân trang), `BookingsPage.tsx`, `RoomBoardPage.tsx`, `App.tsx`, `AppLayout.tsx`, `labels.ts`; test `BookingDetailDrawer.test.ts`, E2E `booking-information.spec.ts`, `room-turnover-loop.spec.ts`; `@ears` REQ-166, REQ-167, REQ-182..REQ-184; `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md` (nhãn và trang chi tiết).
+- Required trace, test, and sync actions: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run test:e2e` (DB cô lập) tại `web/`; `/sdd-trace --feature=booking-simulator`; `/sdd-sync`. E2E hiện phủ AC-094, AC-095 một phần và AC-118; AC-119, AC-120 (bố cục hai cột, thanh bên) chưa có test tự động — cần bổ sung hoặc Human nghiệm thu thủ công.
+- Review follow-up: Human Final Review của `tranc (Project Owner)` cho SPEC v3.2.0; code giao diện đã chạy trước review theo yêu cầu trực tiếp của Human, nên post-code review của đợt B gộp vào bước này; không bắt đầu đợt C/D.
+
+**Giả định ghi nhận (Clarification-First, chưa có xác nhận riêng):** AS-29 — bump là `minor` (thêm hành vi giao diện tương thích ngược), không phải `patch`; AS-30 — nhãn lý do nhanh dùng đúng chữ Human gửi "Khách thấy phòng không sạch" (v3.1.0 ghi "cảm thấy"); AS-31 — `INSPECTION_REQUIRED` bỏ khỏi giao diện nhưng API giữ nguyên để tương thích; AS-32 — lịch sử Room Move cũ vẫn hiển thị nhãn "Cần kiểm tra" cho giá trị `INSPECTION_REQUIRED`.
 
 ---
 
@@ -1481,50 +1819,34 @@ Không yêu cầu thay đổi schema nghiệp vụ, không yêu cầu xóa dữ 
 
 ### Scope
 
-`SPEC.md` v3.0.0 (major từ v2.0.0) cho feature `booking-simulator`. Thay đổi giới hạn ở FR-02, FR-03, FR-04, FR-08, FR-09, FR-15 mới, NFR-018, NFR-019, §1.3, §5.2, §5.3, §5.6, §5.7, §6.2, §7.4b, §8, §10.2, §11.3, §12. Recommendation v2.0.0 đã bị thay thế.
+`SPEC.md` v3.2.0 (minor từ v3.1.0): FR-14c (REQ-161, REQ-166, REQ-167), FR-17 mới (REQ-182..REQ-184), REQ-045, REQ-178, AC-092, AC-094, AC-095, AC-113, AC-118..AC-120, §12. Recommendation v3.1.0 đã bị thay thế.
 
 ### Recommendation
 
-Đề nghị Human reviewer phê duyệt v3.0.0. HD-04 và HD-05 là quyết định Human; Agent chỉ chuyển thành EARS. Trạng thái đề xuất: **`PENDING HUMAN REVIEW`**.
+Đề nghị Human reviewer phê duyệt v3.2.0 (HD-v32-01..03 là yêu cầu trực tiếp của Human; AS-29..AS-32 chờ xác nhận). Trạng thái đề xuất: **`PENDING HUMAN REVIEW`**.
 
 ### Evidence
 
-- `Booking` hiện chỉ có `GuestName`, `GuestCount`, ngày, `Source`, `Note`; `Create(...)` và các request `CreateReservationRequest`/`WalkInRequest` chỉ nhận các trường đó.
-- `CheckInHandler`, `WalkInHandler`, `CreateReservationHandler` chạy trong `ExecuteSerializableAsync`; walk-in đã tạo booking và nhận phòng trong một transaction nên có thể giữ nguyên tính nguyên tử.
-- Payload `OutboundEventFactory` hiện không chứa dữ liệu khách; thêm cột vào `Bookings` không làm thay đổi payload nếu factory không đọc các trường mới.
-- Seed có loại phòng `STD`, `SUP`, `DLX` khớp ví dụ đơn giá của brief.
-- Không có `actualCheckInAt` riêng trong entity (mã dùng `UpdatedAt`).
+- Source đã triển khai và chạy: typecheck, lint, 61 test đơn vị, build và E2E 8/8 trên DB cô lập (ghi trong `TASKS.md` Execution Record A2); riêng giao diện hai cột và thanh bên thu gọn chỉ mới qua typecheck, lint, test đơn vị, build, chưa chạy lại E2E.
+- API Room Move giữ nguyên `sourceRoomCondition` ∈ 4 giá trị cũ; `USED` → `DIRTY` (REQ-100..REQ-105 không đổi).
 
 ### Risks and assumptions
 
-| ID | Assumption | Ảnh hưởng nếu Human không chấp nhận |
-| :--- | :--- | :--- |
-| AS-12 | Giới hạn: tên ≤ 120 (khớp cột hiện có, không đổi kiểu cột); điện thoại 7..15 chữ số, ≤ 20 ký tự; email ≤ 254; giấy tờ 6..30 ký tự chữ và số; mã OTA ≤ 50; ghi chú ≤ 500 | Đổi hằng số và AC-074 |
-| AS-13 | Thêm cột `actualCheckInAt`; booking cũ để trống | Dùng `UpdatedAt` làm thời điểm nhận phòng (kém chính xác) |
-| AS-14 | Thêm mã lỗi `GUEST_ID_REQUIRED` (400) và `ROOM_RATE_NOT_CONFIGURED` (422) | Dùng `VALIDATION_ERROR` cho cả hai |
-| AS-15 | `adultCount` bắt buộc; client chỉ gửi `guestCount` bị từ chối | Cho phép `adultCount = guestCount` khi thiếu (lỏng hơn, che lỗi client) |
-| AS-16 | Mã OTA gửi kèm kênh không phải OTA bị từ chối | Backend lặng lẽ xóa mã |
-| AS-17 | Walk-in nhập ngày trả (mặc định ngày mai) và giờ trả (mặc định 12:00) | Cố định ở một đêm |
-| AS-18 | Che một phần số giấy tờ ở chi tiết booking và không hiển thị ở danh sách | Hiển thị đầy đủ ở chi tiết |
-
-Rủi ro còn lại: RR-09..RR-11 (§11.3). AC `[IN]` (AC-022, AC-023, AC-030..AC-033) giữ `BLOCKED` tới khi có HotelOps thật. Không truy cập HotelOps2 hoặc database HotelOps.
+AS-29..AS-32. Rủi ro: SPEC được cập nhật sau code (đảo thứ tự SDD) — được Human yêu cầu trực tiếp và ghi lại; AC-119, AC-120 thiếu test tự động.
 
 ### Alternatives considered
 
 | Phương án | Lý do không chọn |
 | :--- | :--- |
-| Bảng `Guests` riêng | Trái brief: không CRM, không bảng mới |
-| Lưu đơn giá chỉ ở bảng giá và tính khi hiển thị | Trái HD-04.4: phải lưu đơn giá áp dụng trên booking |
-| Hard-code đơn giá ở frontend | Trái brief: backend là nguồn tính |
-| Tự bổ sung giấy tờ giả cho booking cũ | Trái HD-04.6 |
-| Thêm thông tin khách vào payload tích hợp | Trái HD-04.8 |
+| Giữ ngăn trượt, chỉ nới rộng | Human nêu ngăn bên gây khó nhìn |
+| Giữ ô tick lý do nhanh cùng bốn nhánh cũ | Trái HD-v32-02 |
 
 ### Required human decision
 
-Phê duyệt hoặc yêu cầu chỉnh sửa `SPEC.md` v3.0.0 (đã gồm HD-04). Ghi quyết định bằng:
+Phê duyệt hoặc yêu cầu chỉnh sửa `SPEC.md` v3.2.0 (gồm AS-29..AS-32). Ghi quyết định bằng:
 
 ```text
-/sdd-review --feature=booking-simulator --artifact=spec --status=APPROVED --decision="<quyết định>" --reviewer="tranc (Project Owner)" --follow-up="/sdd-update --feature=booking-simulator --artifact=plan --bump=major --reason=\"Align plan with SPEC 3.0.0\""
+/sdd-review --feature=booking-simulator --artifact=spec --status=APPROVED --decision="<quyết định>" --reviewer="tranc (Project Owner)" --follow-up="/sdd-review --feature=booking-simulator --artifact=plan --status=APPROVED ..."
 ```
 
 ---
@@ -1532,8 +1854,8 @@ Phê duyệt hoặc yêu cầu chỉnh sửa `SPEC.md` v3.0.0 (đã gồm HD-04)
 ## 15. Human Final Review
 
 - **Status**: APPROVED
-- **Decision**: Approve SPEC v3.0.0 (Booking Information Enhancement). Xác nhận AS-12..AS-18 (HD-05); lint đạt, không có mâu thuẫn nghiệp vụ. Chưa áp dụng migration lên `BookingSimulatorDB`; AC `[IN]` vẫn BLOCKED.
+- **Decision**: Phê duyệt SPEC v3.2.0: AS-29 (3.2.0), AS-30 (nhãn "Khách thấy phòng không sạch"), AS-31 (bỏ INSPECTION_REQUIRED khỏi giao diện, giữ API), AS-32 (lịch sử cũ giữ "Cần kiểm tra"); chi tiết booking là trang riêng hai cột/một cột; sidebar thu gọn và ghi nhớ trạng thái. /sdd-lint đạt: 184 REQ, 120 AC liên tục, EARS hợp lệ.
 - **Reviewer**: tranc (Project Owner)
-- **Reviewed at**: 2026-12-06T10:30:00+07:00
-- **Follow-up**: /sdd-update --feature=booking-simulator --artifact=plan --bump=major --reason="Align plan with SPEC 3.0.0"
-- **Lịch sử**: v2.0.0 được `tranc (Project Owner)` APPROVED lúc 2026-12-06T08:57:44+07:00; v1.0.3 APPROVED lúc 2026-12-06T02:10:12+07:00; v1.0.2 APPROVED lúc 2026-12-05T23:28:32+07:00. Các bản duyệt đó không áp dụng cho v3.0.0.
+- **Reviewed at**: 2026-12-07T12:39:27+07:00
+- **Follow-up**: Đồng bộ TASKS rồi /add-execute: bổ sung test AC-119, AC-120, chạy typecheck, lint, test, build, E2E trên DB cô lập, khởi động web để Human nghiệm thu đợt B
+- **Lịch sử**: v3.0.1 (patch HD-06) và v3.0.0 được `tranc (Project Owner)` APPROVED lúc 2026-12-06T10:30:00+07:00 (bản chụp v3.0.1 ở `history/SPEC-v3.0.1.md`); v2.0.0 APPROVED lúc 2026-12-06T08:57:44+07:00; v1.0.3 APPROVED lúc 2026-12-06T02:10:12+07:00; v1.0.2 APPROVED lúc 2026-12-05T23:28:32+07:00. Các bản duyệt đó không áp dụng cho v3.2.0. v3.1.0 APPROVED lúc 2026-12-06T19:19:18+07:00 (bản chụp ở `history/SPEC-v3.1.0-approved.md`).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RoomBooking, RoomStatus, SourceRoomCondition } from '../lib/api-client'
-import { isMoveTarget, moveFormError, previewMove } from './BookingDetailDrawer'
+import { composeMoveReason, isMoveTarget, moveFormError, previewMove, QUICK_MOVE_REASON } from './BookingDetailDrawer'
 
 describe('previewMove (four room-move branches)', () => {
   it.each<[SourceRoomCondition, 'STANDALONE' | 'INTEGRATED', boolean, RoomStatus]>([
@@ -27,6 +27,23 @@ describe('moveFormError', () => {
     expect(moveFormError('102', 'MAINTENANCE_REQUIRED', false, '   ')).not.toBeNull()
     expect(moveFormError('102', 'MAINTENANCE_REQUIRED', false, 'Hỏng điều hòa')).toBeNull()
     expect(moveFormError('102', 'USED', false, 'x'.repeat(501))).not.toBeNull()
+  })
+})
+
+describe('quick move reason (AC-094, AC-095)', () => {
+  it('composes the stored reason', () => {
+    expect(composeMoveReason(false, '  ghi chú ')).toBe('ghi chú')
+    expect(composeMoveReason(true, '')).toBe(QUICK_MOVE_REASON)
+    expect(composeMoveReason(true, 'Mùi ẩm')).toBe(`${QUICK_MOVE_REASON}: Mùi ẩm`)
+  })
+  it('limits the combined length to 500 characters', () => {
+    const room = 500 - QUICK_MOVE_REASON.length - 2
+    expect(moveFormError('102', 'USED', false, 'x'.repeat(room), true)).toBeNull()
+    expect(moveFormError('102', 'USED', false, 'x'.repeat(room + 1), true)).not.toBeNull()
+  })
+  it('still requires a separate note for MAINTENANCE_REQUIRED', () => {
+    expect(moveFormError('102', 'MAINTENANCE_REQUIRED', false, '', true)).not.toBeNull()
+    expect(moveFormError('102', 'MAINTENANCE_REQUIRED', false, 'Hỏng', true)).toBeNull()
   })
 })
 

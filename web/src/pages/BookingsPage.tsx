@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { CalendarPlus, ChevronRight, RefreshCw, Search, UserRoundPlus, X } from 'lucide-react'
 import { api, BOOKING_STATUSES, type BookingStatus } from '../lib/api-client'
 import { useApp } from '../lib/app-context'
@@ -8,7 +8,6 @@ import { controlBase, labelClass } from '../lib/styles'
 import { useDebounced } from '../lib/use-debounced'
 import { useResource } from '../lib/use-resource'
 import { PageHeader } from '../components/AppLayout'
-import { BookingDetailDrawer } from '../components/BookingDetailDrawer'
 import { BookingFormModal, type BookingFormKind } from '../components/BookingFormModal'
 import { Button } from '../components/Button'
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
@@ -39,7 +38,9 @@ export function BookingsPage() {
   )
 
   const formKind = (['reservation', 'walk-in'] as const).find((k) => k === params.get('new')) ?? null
-  const selected = params.get('booking')
+  const navigate = useNavigate()
+  const openBooking = (code: string) => navigate(`/bookings/${encodeURIComponent(code)}`)
+  const legacy = params.get('booking')
 
   const update = (changes: Record<string, string | null>) => {
     setParams((prev) => {
@@ -51,7 +52,7 @@ export function BookingsPage() {
       return next
     })
   }
-  const openForm = (kind: BookingFormKind) => update({ new: kind, room: null, booking: null, action: null })
+  const openForm = (kind: BookingFormKind) => update({ new: kind, room: null })
 
   const activeFilters = [
     search.trim() && `từ khóa “${search.trim()}”`,
@@ -65,6 +66,12 @@ export function BookingsPage() {
   }
 
   const items = list.data?.items ?? []
+
+  // Liên kết cũ `/bookings?booking=CODE` chuyển sang trang chi tiết.
+  if (legacy) {
+    const action = params.get('action') === 'move' ? '?action=move' : ''
+    return <Navigate to={`/bookings/${encodeURIComponent(legacy)}${action}`} replace />
+  }
 
   return (
     <>
@@ -166,10 +173,10 @@ export function BookingsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {items.map((b) => (
-                  <tr key={b.bookingId} className={`hover:bg-canvas ${selected === b.bookingCode ? 'bg-accent-soft/60' : ''}`}>
+                  <tr key={b.bookingId} className="hover:bg-canvas">
                     <td className="px-4 py-3">
                       <button type="button" className="font-mono font-medium text-accent-hover hover:underline"
-                        onClick={() => update({ booking: b.bookingCode, action: null, new: null })}>
+                        onClick={() => openBooking(b.bookingCode)}>
                         {b.bookingCode}
                       </button>
                       <p className="text-xs text-muted">{BOOKING_SOURCE_LABEL[b.source]}</p>
@@ -190,7 +197,7 @@ export function BookingsPage() {
                     <td className="px-2 py-3">
                       <button type="button" aria-label={`Xem ${b.bookingCode}`}
                         className="grid size-8 place-items-center rounded-md text-subtle hover:bg-sunken hover:text-ink pointer-coarse:size-11"
-                        onClick={() => update({ booking: b.bookingCode, action: null, new: null })}>
+                        onClick={() => openBooking(b.bookingCode)}>
                         <ChevronRight className="size-4" aria-hidden />
                       </button>
                     </td>
@@ -206,12 +213,7 @@ export function BookingsPage() {
         kind={formKind}
         initialRoom={params.get('room') ?? ''}
         onClose={() => update({ new: null, room: null })}
-        onCreated={(code) => update({ new: null, room: null, booking: code })}
-      />
-      <BookingDetailDrawer
-        bookingCode={selected}
-        startMove={params.get('action') === 'move'}
-        onClose={() => update({ booking: null, action: null })}
+        onCreated={(code) => openBooking(code)}
       />
     </>
   )

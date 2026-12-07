@@ -63,14 +63,14 @@ test.describe('vòng quay phòng trên dữ liệu thật', () => {
     await page.locator('#bf-phone').fill(FAKE_PHONE)
     await page.locator('#bf-id').fill(FAKE_ID)
     await page.getByRole('button', { name: 'Nhận phòng ngay' }).click()
-    await expect(page.getByRole('dialog', { name: /^Booking BK-/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: /^Booking BK-/ })).toBeVisible()
     expect((await roomOnApi(request, code)).status).toBe('OCCUPIED')
 
     // 2. Trả phòng từ Room Board: phòng chuyển DIRTY, turnover tăng.
     await page.goto('/')
     await roomTile(page, code).getByRole('button', { name: 'Trả phòng' }).click()
     await page.getByRole('dialog', { name: 'Xác nhận trả phòng' }).getByRole('button', { name: 'Trả phòng' }).click()
-    await expect(roomTile(page, code).getByText('Bẩn', { exact: true })).toBeVisible()
+    await expect(roomTile(page, code).getByText('Cần dọn dẹp', { exact: true })).toBeVisible()
     const dirty = await roomOnApi(request, code)
     expect(dirty.status).toBe('DIRTY')
     expect(dirty.turnoverNo).toBe(startTurnover + 1)
@@ -98,7 +98,7 @@ test.describe('vòng quay phòng trên dữ liệu thật', () => {
     await page.locator('#bf-in').fill(isoDate(0))
     await page.locator('#bf-out').fill(isoDate(1))
     await page.getByRole('button', { name: 'Tạo đặt phòng' }).click()
-    await expect(page.getByRole('dialog', { name: /^Booking BK-/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: /^Booking BK-/ })).toBeVisible()
     const reserved = await roomOnApi(request, code)
     expect(reserved.status).toBe('RESERVED')
     expect(reserved.availableActions).toContain('CHECK_IN')
@@ -112,7 +112,7 @@ test.describe('vòng quay phòng trên dữ liệu thật', () => {
     expect(occupied.status).toBe('OCCUPIED')
     expect(occupied.currentBooking).toBeTruthy()
 
-    // 6. Chuyển phòng nhánh "Đã sử dụng": nguồn DIRTY, turnover nguồn +1; đích OCCUPIED, turnover đích giữ nguyên.
+    // 6. Chuyển phòng nhánh "Cần vệ sinh lại": nguồn DIRTY, turnover nguồn +1; đích OCCUPIED, turnover đích giữ nguyên.
     const afterCheckIn = (await (await request.get('/api/rooms')).json()) as { items: RoomSummary[] }
     const target = afterCheckIn.items.find(
       (r) => r.roomCode !== code && r.status === 'READY' && !r.isBlocked && !r.upcomingBooking && !r.currentBooking,
@@ -122,13 +122,15 @@ test.describe('vòng quay phòng trên dữ liệu thật', () => {
 
     await page.goto('/')
     await roomTile(page, code).getByRole('button', { name: 'Chuyển phòng' }).click()
-    const drawer = page.getByRole('dialog', { name: /^Booking BK-/ })
+    const drawer = page.getByRole('region', { name: /^Booking BK-/ })
     await expect(drawer).toBeVisible()
-    await expect(drawer.getByRole('radio', { name: 'Cần kiểm tra' })).toBeChecked()
+    await expect(drawer.getByRole('radio', { name: 'Khách đã sử dụng phòng' })).toBeChecked()
     await drawer.locator('#move-target').selectOption(target!.roomCode)
-    await drawer.getByRole('radio', { name: 'Đã sử dụng' }).check()
+    await drawer.getByRole('radio', { name: 'Khách thấy phòng không sạch' }).check()
+    await drawer.locator('#move-reason').fill('Mùi ẩm')
     await drawer.getByRole('button', { name: 'Chuyển phòng' }).click()
     await expect(drawer.locator('#move-target')).toBeHidden()
+    await expect(drawer.getByText('Khách thấy phòng không sạch: Mùi ẩm')).toBeVisible()
 
     const source = await roomOnApi(request, code)
     expect(source.status).toBe('DIRTY')

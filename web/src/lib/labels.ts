@@ -36,7 +36,7 @@ export const ROOM_STATUS_META: Record<RoomStatus, { label: string; tone: Tone }>
   READY: { label: 'Sẵn sàng', tone: 'success' },
   RESERVED: { label: 'Đã đặt', tone: 'info' },
   OCCUPIED: { label: 'Có khách', tone: 'accent' },
-  DIRTY: { label: 'Bẩn', tone: 'danger' },
+  DIRTY: { label: 'Cần dọn dẹp', tone: 'danger' },
   CLEANING: { label: 'Đang dọn', tone: 'warn' },
   INSPECTION: { label: 'Chờ kiểm tra', tone: 'violet' },
   MAINTENANCE: { label: 'Đang bảo trì', tone: 'warn' },
@@ -67,9 +67,9 @@ export const SOURCE_META: Record<StatusSource, { label: string; tone: Tone }> = 
 
 export const SOURCE_ROOM_CONDITION_LABEL: Record<SourceRoomCondition, string> = {
   INSPECTION_REQUIRED: 'Cần kiểm tra',
-  UNUSED_CONFIRMED: 'Chưa sử dụng (đã xác nhận)',
-  USED: 'Đã sử dụng',
-  MAINTENANCE_REQUIRED: 'Cần bảo trì',
+  UNUSED_CONFIRMED: 'Khách chưa sử dụng phòng',
+  USED: 'Khách đã sử dụng phòng',
+  MAINTENANCE_REQUIRED: 'Phòng cần bảo trì',
 }
 
 export const BOOKING_SOURCE_LABEL: Record<BookingSource, string> = {
