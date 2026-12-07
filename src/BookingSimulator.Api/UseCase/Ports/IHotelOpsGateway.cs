@@ -10,8 +10,7 @@ public sealed record HotelOpsRoom(HotelOpsRoomState State, string RowVersion);
 
 public sealed record HotelOpsSnapshot(
     IReadOnlyList<HotelOpsBranch> Branches,
-    IReadOnlyList<HotelOpsRoom> Rooms,
-    IReadOnlyList<string> Problems);
+    IReadOnlyList<HotelOpsRoom> Rooms);
 
 public enum HotelOpsOutcome
 {
@@ -34,12 +33,9 @@ public sealed record HotelOpsCommand(
     string Action,
     long RoomId,
     Guid OperationKey,
-    string RowVersion,
-    string? Reason,
-    long? TargetRoomId,
-    string? TargetRowVersion);
+    string RowVersion);
 
-public sealed record HotelOpsCommandResult(HotelOpsOutcome Outcome, string? ErrorCode, string? ResponseBody)
+public sealed record HotelOpsCommandResult(HotelOpsOutcome Outcome, string? ErrorCode)
 {
     public bool Accepted => Outcome is HotelOpsOutcome.SUCCESS or HotelOpsOutcome.ALREADY_APPLIED;
 }

@@ -17,4 +17,5 @@ public sealed record HotelOpsRoomState(
     RoomStatus Status,
     bool IsBlocked,
     int TurnoverNo,
-    string? CleaningStatus);
+    string? CleaningStatus,
+    string? SecondaryReadiness = null);

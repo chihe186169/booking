@@ -1,5 +1,40 @@
 # TASKS — Booking Simulator
 
+## v5.3.0 — Hoàn thiện sau nghiệm thu (2026-12-08)
+
+- [x] T087 — REQ-206: thông báo kết quả không còn lặp chữ "phòng". `npm run test`.
+- [x] T088 — REQ-208, AC-153: test chứng chỉ không tin cậy và chuyển hướng trên API chạy thật. `dotnet test BookingSimulator.slnx -c Release`.
+- [x] T089 — REQ-210, AC-152: test input sai; tắt thông báo lỗi lộ tên kiểu nội bộ. `dotnet test BookingSimulator.slnx -c Release`.
+
+Execution Record (2026-12-08, `solo`/`direct`):
+
+- Yêu cầu của Human: "Hoàn thiện các vấn đề còn lại trong một lượt".
+- File: `Program.cs`, `RoomsController.cs`, `RunningApiTests.cs`, `RoomBoardPage.tsx`, `RoomBoardPage.test.tsx`.
+- Trước khi sửa: backend 38 pass, 2 fail (lộ tên kiểu); web 8 pass, 1 fail (lặp chữ). Sau khi sửa: backend 41 pass, web 9 pass, e2e 2 pass, typecheck, lint và build pass.
+- Kiểm tra ngược: tạm cho phép chuyển hướng và nhận mọi chứng chỉ thì hai test REQ-208 fail; sau đó khôi phục `Program.cs`.
+- Chờ post-code Human Final Review.
+
+## v5.1.0 — Tình trạng phòng theo HotelOps
+
+- [x] T085 — REQ-204, AC-149, AC-150: ánh xạ, nhãn, nhóm lọc và số đếm theo màn lễ tân HotelOps; test backend và web.
+- [x] T086 — REQ-204, AC-151: nhãn thứ hai ghi chi tiết theo mã readiness của HotelOps.
+
+## v5.0.0 — Bỏ trang Booking và database (2026-12-07)
+
+Status: thực thi theo phạm vi Human quyết định; chờ post-code Human Final Review. Các phần từ "v4.0.0 (lịch sử)" trở xuống không còn là việc phải làm.
+
+- [x] T080 — Backend chỉ còn đọc phòng và chuyển bốn thao tác sang HotelOps; gỡ EF Core, migration và controller cũ (REQ-203..209). `dotnet test BookingSimulator.slnx -c Release`.
+- [x] T081 — Web chỉ còn Room Board với bốn nút (REQ-204..207, REQ-209). `npm run typecheck`, `lint`, `test`, `build`, `test:e2e`.
+- [x] T082 — Script khởi động không còn tạo hay kết nối database Booking (AC-142).
+- [x] T083 — Cập nhật đặc tả, Architecture Profile và tài liệu.
+- [x] T084 — Human thử bốn thao tác trên HotelOps thật. Human xác nhận 2026-12-08: "Tôi đã nghiệm thu trực tiếp T084, cả sáu bước đều đạt và trạng thái hai web đồng bộ đúng."
+
+Bằng chứng: `.sdd/reviews/post-code-booking-simulator-261207-remove-bookings-and-database.md`.
+
+---
+
+## v4.0.0 (lịch sử)
+
 | Trường | Giá trị |
 | :--- | :--- |
 | Feature | `booking-simulator` |

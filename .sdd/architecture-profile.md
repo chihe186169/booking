@@ -1,11 +1,24 @@
 # Architecture Profile
-# Version: 1.2.0
-# Status: APPROVED
+# Version: 2.0.0
+# Status: APPROVED (v2.0.0)
+# Supersedes: 1.2.0 — Human Decision 2026-12-07 bỏ database riêng, EF Core và chiều callback từ HotelOps.
 # Ghi chú: binding mục 3.1/3.2 giữ nguyên approval từ v1.1.0; v1.2.0 bổ sung bố cục scaffold và exact verification command đã Approved.
 # Mục đích: Nguồn sự thật tech stack và kiến trúc canonical cho artifact do SDD/ADD sinh ra.
 # Supersedes: 1.1.0 — bổ sung scaffold thật và exact verification command đã thực thi (RR-04).
 # Supersedes: 1.0.0 — core-only baseline TypeScript + Node.js đã bị Human bác bỏ.
 # Feature đang áp dụng: `booking-simulator`
+
+---
+
+## 0. Thay đổi v2.0.0
+
+Human Decision 2026-12-07, nguyên văn: "không cần database riêng nữa, không xóa database mà chỉ hủy liên kết database thôi" và "bỏ luôn cả chế độ chạy độc lập".
+
+- Bỏ: Microsoft SQL Server, `BookingSimulatorDB`, EF Core + LINQ cho persistence, EF Core Migrations và seed data. Không thêm lại khi chưa có Human Decision mới.
+- Tích hợp: REST **một chiều gọi đi** từ Simulator tới HotelOps (`/api/v2/pms`, header API Key). Simulator không còn API nhận callback.
+- `Infra/` chỉ còn adapter gọi HotelOps. Backend không giữ trạng thái.
+- Các dòng về database, ORM, migration, seed và "REST hai chiều" ở mục 2 và 3.1 được đánh dấu `SUPERSEDED (v2.0.0)`. Các binding khác và chín command ở mục 7 không đổi.
+- Data Annotations được dùng để validate request; không thêm package validation.
 
 ---
 
@@ -29,20 +42,20 @@ Mâu thuẫn giữa các nguồn là **blocking configuration gap**. Skill phả
 | Backend framework | ASP.NET Core Web API | APPROVED | Human Decision 2026-12-05 |
 | Ngôn ngữ backend | C# | APPROVED | Human Decision 2026-12-05 |
 | Frontend | React + TypeScript | APPROVED | Human Decision 2026-12-05 |
-| Database | Microsoft SQL Server | APPROVED | Human Decision 2026-12-05 |
-| Cơ chế tích hợp | REST hai chiều (Simulator ⇄ HotelOps) | APPROVED | Human Decision 2026-12-05 |
+| Database | Không có | SUPERSEDED (v2.0.0) | Human Decision 2026-12-07 |
+| Cơ chế tích hợp | REST một chiều gọi đi (Simulator → HotelOps) | APPROVED (v2.0.0) | Human Decision 2026-12-07 |
 | Kiến trúc | Monolith đơn giản, tách trách nhiệm rõ ràng theo Clean/Hexagonal layering | APPROVED | Human Decision 2026-12-05; `CONSTITUTION.md` ARCH-01 |
 | Backend project | `src/BookingSimulator.Api/` — một project ASP.NET Core Web API duy nhất | APPROVED | Scaffold đã chạy: `dotnet new webapi --use-controllers` |
 | Domain layer | `src/BookingSimulator.Api/Domain/` — entity, value object, domain event thuần C#, không tham chiếu third-party package | APPROVED | Human Decision; `CONSTITUTION.md` ARCH-01 |
 | Use-case layer | `src/BookingSimulator.Api/UseCase/` — application workflow và port | APPROVED | Human Decision |
 | Interface layer | `src/BookingSimulator.Api/Interface/` — controller, DTO, presenter | APPROVED | Human Decision |
-| Infrastructure layer | `src/BookingSimulator.Api/Infra/` — EF Core DbContext, repository, external-service adapter | APPROVED | Human Decision |
+| Infrastructure layer | `src/BookingSimulator.Api/Infra/` — adapter gọi HotelOps | APPROVED (v2.0.0) | Human Decision; mục 0 |
 | Shared layer | `src/BookingSimulator.Api/Shared/` — error, logger, security, common utility | APPROVED | Human Decision |
 | Backend test | `tests/BookingSimulator.Api.Tests/` — xUnit | APPROVED | Scaffold đã chạy: `dotnet new xunit` |
 | Frontend | `web/` — Vite + React + TypeScript; unit test đặt cạnh source (`web/src/*.test.tsx`), e2e tại `web/e2e/` | APPROVED | Scaffold đã chạy: `npm create vite@latest web -- --template react-ts` |
 | Solution file | `BookingSimulator.slnx` tại repository root | APPROVED | `dotnet new sln -n BookingSimulator` trên .NET SDK 10 |
 
-Ranh giới layer được giữ bằng folder/namespace trong **một** project backend (monolith), không tách class library riêng cho từng layer — tránh over-engineering. Repo hiện có: `BookingSimulator.slnx`, `src/BookingSimulator.Api/`, `tests/BookingSimulator.Api.Tests/`, `web/`. Project chưa có booking business logic và chưa có database vật lý/migration.
+Ranh giới layer được giữ bằng folder/namespace trong **một** project backend (monolith), không tách class library riêng cho từng layer — tránh over-engineering. Repo hiện có: `BookingSimulator.slnx`, `src/BookingSimulator.Api/`, `tests/BookingSimulator.Api.Tests/`, `web/`. Backend không có database.
 
 ---
 
@@ -53,14 +66,14 @@ Ranh giới layer được giữ bằng folder/namespace trong **một** project
 | Mối quan tâm | Giá trị đã chọn | Status | Evidence / Human Decision |
 | :--- | :--- | :--- | :--- |
 | HTTP framework / transport | ASP.NET Core Web API | APPROVED | Human Decision 2026-12-05 |
-| Database engine | Microsoft SQL Server | APPROVED | Human Decision 2026-12-05 |
-| Tên database | `BookingSimulatorDB` (database riêng; được dùng chung instance SQL Server cục bộ với HotelOps nhưng **không** dùng chung bảng) | APPROVED | Human Decision 2026-12-05 |
-| ORM / query layer | EF Core + LINQ | APPROVED | Human Decision 2026-12-05 |
-| Schema evolution | EF Core Migrations | APPROVED | Human Decision 2026-12-05 |
-| Seed data | EF Core seed data | APPROVED | Human Decision 2026-12-05 |
+| Database engine | Không có | SUPERSEDED (v2.0.0) | Human Decision 2026-12-07 |
+| Tên database | Không có (`BookingSimulatorDB` được giữ nguyên, ứng dụng không kết nối) | SUPERSEDED (v2.0.0) | Human Decision 2026-12-07 |
+| ORM / query layer | Không có | SUPERSEDED (v2.0.0) | Human Decision 2026-12-07 |
+| Schema evolution | Không có | SUPERSEDED (v2.0.0) | Human Decision 2026-12-07 |
+| Seed data | Không có | SUPERSEDED (v2.0.0) | Human Decision 2026-12-07 |
 | Dependency injection | ASP.NET Core built-in DI | APPROVED | Human Decision 2026-12-05 |
 | API documentation | Swagger / OpenAPI | APPROVED | Human Decision 2026-12-05 |
-| Validation library | Data Annotations **hoặc** FluentValidation — chọn đúng một tại `PLAN.md` | APPROVED (chọn một khi lập Plan) | Human Decision 2026-12-05 |
+| Validation library | Data Annotations | APPROVED | Chốt tại `PLAN.md` v4.0.0; không thêm package |
 | Test framework (backend) | xUnit | APPROVED | Human Decision 2026-12-05 |
 | Frontend framework | React + TypeScript | APPROVED | Human Decision 2026-12-05 |
 | Frontend build tool | Vite | APPROVED | Human Decision 2026-12-05 |
@@ -124,7 +137,7 @@ Dùng `/sdd-review --target=.sdd/architecture-profile.md ...` để ghi approval
 - `CLAUDE.md` là bộ nhớ kiến trúc dành cho con người; phải phản ánh profile đã approved. Drift của baseline TypeScript + Node.js được đồng bộ qua `/sdd-claude-edit` sau khi v1.2.0 được phê duyệt.
 - `.sdd/constraints/` quản lý global, business và safety constraint. Constraint chỉ áp dụng adapter-specific khi Architecture Profile đã chọn binding tương ứng.
 - `.sdd/mcp-config.yaml` kiểm soát quyền tool, không chọn công nghệ.
-- Ràng buộc cách ly Database (Human Decision 2026-12-05): database riêng `BookingSimulatorDB`; không shared bảng nghiệp vụ, không cross-database FK, không ghi trực tiếp vào DB HotelOps, không đổi schema HotelOps, Reset không được xóa dữ liệu HotelOps.
+- Dữ liệu HotelOps: Simulator chỉ truy cập qua API `/api/v2/pms`; không kết nối database nào, không đổi schema HotelOps.
 
 ---
 
@@ -136,18 +149,18 @@ Quy ước thư mục: command backend chạy tại repository root `D:\FULearni
 | :--- | :--- | :--- |
 | `dotnet restore BookingSimulator.slnx` | APPROVED | Exit 0; "All projects are up-to-date for restore" cho 2 project |
 | `dotnet build BookingSimulator.slnx -c Debug --nologo` | APPROVED | Build succeeded, 0 Warning(s), 0 Error(s) |
-| `dotnet test BookingSimulator.slnx -c Debug --nologo` | APPROVED | Exit 0; hiện **0 test nghiệp vụ** (placeholder `UnitTest1` của template đã xóa) — không được tính là bằng chứng test nghiệp vụ |
+| `dotnet test BookingSimulator.slnx -c Debug --nologo` | APPROVED | Evidence lúc scaffold: 0 test nghiệp vụ. Hiện trạng xem dòng `-c Release` bên dưới |
 | `npm install` | APPROVED | Chạy tại `web/`; exit 0, 0 vulnerabilities |
 | `npm run typecheck` | APPROVED | `tsc -b`, exit 0 |
 | `npm run lint` | APPROVED | `oxlint`, exit 0 |
-| `npm run test` | APPROVED | `vitest run`, exit 0, 1 file / 1 test pass (smoke khởi động app) |
+| `npm run test` | APPROVED | `vitest run`, exit 0; 2026-12-08: 3 file, 9 test pass |
 | `npm run build` | APPROVED | `tsc -b && vite build`, exit 0 |
-| `npm run test:e2e` | APPROVED | `playwright test`, exit 0, 1 test pass; Playwright tự khởi động `vite preview` tại `http://127.0.0.1:4173`; máy đã có Chromium headless shell |
+| `npm run test:e2e` | APPROVED | `playwright test`, exit 0; 2026-12-08: 2 test pass; Playwright tự khởi động `vite preview` tại `http://127.0.0.1:4173`; máy đã có Chromium headless shell |
 
 Định nghĩa script frontend đã approved (`web/package.json`): `dev`, `build`, `typecheck`, `lint`, `test`, `test:e2e`, `preview`.
 
 Ghi chú thực thi:
-- Backend chưa có test nghiệp vụ. Khi bắt đầu implement, test mới phải chạy bằng chính hai command `dotnet build` và `dotnet test` ở trên; không thêm runner khác.
+- Bổ sung đã `APPROVED` (v2.0.0): cho phép `dotnet build BookingSimulator.slnx -c Release --nologo` và `dotnet test BookingSimulator.slnx -c Release --nologo` thay cho bản `-c Debug` khi API đang chạy giữ file Debug. Đã chạy 2026-12-08: build 0 warning, 0 error; test 41 pass.
 - Test frontend dùng `vitest run` với môi trường `jsdom`; file test khớp `src/**/*.test.{ts,tsx}`.
 - Playwright dùng `preview` server trên port cố định `4173` với `--strictPort`. Nếu port bận, phải dừng process chiếm port, không đổi port.
 - Lint frontend là **oxlint** (mặc định của template Vite hiện tại), không phải ESLint. Không thêm ESLint khi chưa có Human Decision.
@@ -155,7 +168,27 @@ Ghi chú thực thi:
 
 ---
 
-## AI Agent Recommendation
+## AI Agent Recommendation (v2.0.0)
+
+- **Status:** PENDING HUMAN REVIEW
+- **Scope:** bỏ database, EF Core và callback; tích hợp một chiều; thêm hai command `-c Release` ở mục 7.
+- **Recommendation:** Approve v2.0.0. Thay đổi phản ánh đúng source hiện tại.
+- **Evidence:** `BookingSimulator.Api.csproj` chỉ còn `Microsoft.AspNetCore.OpenApi`; `Infra/` chỉ có `HotelOpsGateway.cs`; ngày 2026-12-08 restore, build, test (31), typecheck, lint, unit test (9), build web và e2e (2) đều exit 0.
+- **Risks and assumptions:** API Simulator không xác thực người gọi, chỉ phù hợp chạy trên loopback. Hai command `-c Release` đã được dùng trước khi có approval.
+- **Alternatives considered:** giữ database và tích hợp hai chiều (v1.2.0); không chọn vì Human đã quyết định bỏ database.
+- **Required human decision:** duyệt binding v2.0.0 và hai command `-c Release`.
+
+## Human Final Review (v2.0.0)
+
+- Status: APPROVED
+- Decision: "Tôi là tranc (Project Owner), chính thức đồng ý duyệt các tài liệu và thay đổi code đã báo cáo, đồng thời cho phép commit và push cả hai repository."
+- Reviewer: tranc (Project Owner)
+- Reviewed at: 2026-12-08T00:49:16+07:00
+- Follow-up: `/git-validate --scope=commit --feature=booking-simulator`
+
+---
+
+## Lịch sử — AI Agent Recommendation (v1.2.0)
 
 - **Status:** PENDING HUMAN REVIEW
 - **Scope:** `.sdd/architecture-profile.md` v1.2.0 — ghi nhận scaffold thật đã tạo và approve exact verification command đã thực thi, giải quyết RR-04. Không thay đổi binding nào so với v1.1.0.
@@ -165,7 +198,7 @@ Ghi chú thực thi:
 - **Alternatives considered:** (1) Giữ mục 7 `BLOCKED` và để Plan tự khám phá command — bị loại vì `ENG-03` chỉ cho chạy command đã approved; (2) approve command suy đoán chưa chạy — bị loại vì vi phạm yêu cầu không ghi PASS cho command chưa thực thi; (3) giữ nguyên v1.1.0 và mở Plan bằng một ngoại lệ tạm thời — bị loại vì tạo hai nguồn sự thật trái nhau.
 - **Required human decision:** Xác nhận bố cục mono-project và chín exact command tại mục 7 là command canonical cho `booking-simulator`. Ghi bằng `/sdd-review --target=.sdd/architecture-profile.md --status=APPROVED --decision="..." --reviewer="..." --follow-up="/sdd-plan --feature=booking-simulator"`.
 
-## Human Final Review
+## Lịch sử — Human Final Review (v1.2.0)
 - Status: APPROVED
 - Decision: Phê duyệt `.sdd/architecture-profile.md` v1.2.0. Xác nhận bố cục scaffold thật của monolith: solution `BookingSimulator.slnx` tại repository root, backend một project `src/BookingSimulator.Api/` (ASP.NET Core Web API dạng controller) với ranh giới layer Domain/UseCase/Interface/Infra/Shared giữ bằng folder và namespace thay vì tách class library, test backend `tests/BookingSimulator.Api.Tests/` (xUnit), frontend `web/` (Vite + React + TypeScript, unit test cạnh source, e2e tại `web/e2e/`). Phê duyệt chín exact verification command tại mục 7 — `dotnet restore`, `dotnet build`, `dotnet test` trên `BookingSimulator.slnx`, và `npm install`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run test:e2e` trong `web/` — với thư mục làm việc đã ghi. Ghi nhận trung thực rằng `dotnet test` hiện chạy 0 test nghiệp vụ và kết quả đó không phải bằng chứng chất lượng nghiệp vụ hay tích hợp. Xác nhận lint frontend là oxlint theo template Vite hiện tại; không thêm ESLint khi chưa có quyết định riêng. Xác nhận không có database vật lý, EF migration, business logic hay cấu hình credential nào được tạo trong bước scaffold. Approval này giải quyết RR-04 và mở `/sdd-plan`; `/sdd-tasks` và `/add-execute` vẫn cần Human Final Review riêng của `PLAN.md` và `TASKS.md`. Chọn Data Annotations hay FluentValidation tiếp tục để chốt tại `PLAN.md`.
 - Reviewer: tranc (Project Owner)

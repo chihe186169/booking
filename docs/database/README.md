@@ -1,6 +1,8 @@
 # Database Booking Simulator v3
 
-Từ 2026-12-07 file backup không còn được Git theo dõi: bản clone mới không có file này, còn máy đã có repository nên chép file ra nơi khác trước khi `git pull`, vì cập nhật có thể xóa nó khỏi thư mục làm việc. File vẫn nằm trong lịch sử Git cũ (commit `cd397f7`). Máy mới không cần backup: `START.bat` tạo database từ migrations.
+Booking Simulator không còn dùng database từ 2026-12-07. Tài liệu này chỉ để đọc lại dữ liệu cũ; ứng dụng hiện tại không kết nối tới `BookingSimulatorDB`.
+
+Từ 2026-12-07 file backup không còn được Git theo dõi: bản clone mới không có file này, còn máy đã có repository nên chép file ra nơi khác trước khi `git pull`, vì cập nhật có thể xóa nó khỏi thư mục làm việc. File vẫn nằm trong lịch sử Git cũ (commit `cd397f7`).
 
 `BookingSimulatorDB-github-20261206-v3.bak` là full backup SQL Server của dữ liệu hiện có ngày 2026-12-06, tạo bằng `COPY_ONLY, CHECKSUM`. `RESTORE VERIFYONLY ... WITH CHECKSUM` thành công. Người dùng xác nhận toàn bộ là dữ liệu thử nghiệm; không phải dữ liệu khách thật.
 
@@ -33,4 +35,4 @@ WITH MOVE N'<logical-data-name>' TO N'<target-data-path>.mdf',
 
 SQL Server service account phải có quyền đọc backup và ghi vào thư mục data/log. Không dùng `WITH REPLACE` trên database có dữ liệu cần giữ.
 
-Cấu hình `ConnectionStrings:BookingSimulator` qua cấu hình cục bộ hoặc biến môi trường `ConnectionStrings__BookingSimulator` cho instance đích. Không commit mật khẩu hoặc khóa tích hợp. Schema/migrations và seed đi kèm tại `src/BookingSimulator.Api/Infra/Persistence/`; dữ liệu seed không thay thế snapshot trong file backup.
+Schema và migrations tương ứng nằm trong lịch sử Git, commit `a4aa3c9`, tại `src/BookingSimulator.Api/Infra/Persistence/`.

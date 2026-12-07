@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using BookingSimulator.Api.Domain.Enums;
 using BookingSimulator.Api.Infra.Integration;
 using BookingSimulator.Api.UseCase.Ports;
 using Microsoft.Extensions.Options;
@@ -15,7 +16,7 @@ public sealed class HotelOpsGatewayTests
     private const string BaseUrl = "http://hotelops.test";
     private const string Key = "unit-test-placeholder-not-a-real-key";
 
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-187</summary>
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-208</summary>
     [Fact]
     public async Task Reads_and_commands_use_only_the_system_key()
     {
@@ -33,6 +34,26 @@ public sealed class HotelOpsGatewayTests
             handler.Paths);
         Assert.All(handler.Keys, key => Assert.Equal(Key, key));
         Assert.False(handler.SentAuthorizationHeader);
+    }
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-204</summary>
+    [Theory]
+    [InlineData("READY", "READY", RoomStatus.READY, null)]
+    [InlineData("DIRTY", "PENDING_CLEANING", RoomStatus.NEEDS_CLEANING, null)]
+    [InlineData("DIRTY", "CLEANING_IN_PROGRESS", RoomStatus.NEEDS_CLEANING, null)]
+    [InlineData("DIRTY", "PENDING_INSPECTION", RoomStatus.NEEDS_CLEANING, null)]
+    [InlineData("DIRTY", "REWORK_REQUIRED", RoomStatus.NEEDS_CLEANING, null)]
+    [InlineData("OUT_OF_SERVICE", "BLOCKED", RoomStatus.MAINTENANCE, null)]
+    [InlineData("READY", "INACTIVE", RoomStatus.OUT_OF_SERVICE, null)]
+    [InlineData("RESERVED", "READY", RoomStatus.RESERVED, null)]
+    [InlineData("OCCUPIED", "BLOCKED", RoomStatus.OCCUPIED, "BLOCKED")]
+    [InlineData("RESERVED", "PENDING_CLEANING", RoomStatus.RESERVED, "PENDING_CLEANING")]
+    [InlineData("OCCUPIED", "CLEANING_IN_PROGRESS", RoomStatus.OCCUPIED, "CLEANING_IN_PROGRESS")]
+    public void Room_status_matches_the_hotelops_reception_board(
+        string operationalStatus, string readiness, RoomStatus status, string? secondary)
+    {
+        Assert.Equal(status, HotelOpsGateway.MapStatus(operationalStatus, readiness));
+        Assert.Equal(secondary, HotelOpsGateway.SecondaryReadiness(operationalStatus, readiness));
     }
 
     [Fact]
@@ -63,7 +84,7 @@ public sealed class HotelOpsGatewayTests
         Assert.Empty(handler.Paths);
     }
 
-    private static HotelOpsCommand Reserve() => new("reserve", 10, Guid.NewGuid(), "AAAA", null, null, null);
+    private static HotelOpsCommand Reserve() => new("reserve", 10, Guid.NewGuid(), "AAAA");
 
     private static HotelOpsGateway NewGateway(HttpMessageHandler handler, string? key) => new(
         new SingleClientFactory(handler),

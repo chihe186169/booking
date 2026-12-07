@@ -1,45 +1,35 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { BedDouble, CalendarRange, Hotel, PanelLeftClose, PanelLeftOpen, Settings2 } from 'lucide-react'
-import { useApp } from '../lib/app-context'
-import { connectionMeta } from '../lib/hotelops'
-import { TONE_STRIP } from '../lib/labels'
+import { BedDouble, Hotel, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import type { ApiError } from '../lib/api-client'
 
 const NAV = [
   { to: '/', label: 'Room Board', icon: BedDouble, end: true },
-  { to: '/bookings', label: 'Bookings', icon: CalendarRange, end: false },
 ]
 
-function ModeIndicator({ compact = false }: { compact?: boolean }) {
-  const { setting, settingError, hotelOps, hotelOpsError, openSettings } = useApp()
-  const connection = setting?.mode === 'INTEGRATED' ? connectionMeta(hotelOps, hotelOpsError) : null
-  const label = setting
-    ? (connection?.label ?? 'Chạy độc lập')
-    : settingError
-      ? 'Mất kết nối API'
-      : 'Đang tải…'
-  const dot = setting
-    ? connection
-      ? TONE_STRIP[connection.tone]
-      : 'bg-warn'
-    : settingError
-      ? 'bg-danger'
-      : 'bg-line-strong'
+interface Connection {
+  error: ApiError | null
+  connected: boolean
+}
+
+function ConnectionIndicator({ error, connected, compact = false }: Connection & { compact?: boolean }) {
+  const [label, dot] = error
+    ? [error.code === 'NETWORK_ERROR' ? 'Mất kết nối API' : 'Mất kết nối HotelOps', 'bg-danger']
+    : connected
+      ? ['Đã kết nối HotelOps', 'bg-success']
+      : ['Đang tải…', 'bg-line-strong']
 
   return (
-    <button
-      type="button"
-      onClick={openSettings}
-      className={`flex h-9 shrink-0 items-center gap-2 rounded-md border border-line bg-surface text-sm hover:bg-sunken pointer-coarse:h-11 ${
-        compact ? 'w-full justify-center px-0' : 'px-3'
+    <p
+      role="status"
+      title={label}
+      className={`flex h-9 shrink-0 items-center gap-2 rounded-md border border-line bg-surface text-sm ${
+        compact ? 'justify-center' : 'px-3'
       }`}
-      title={compact ? `${label} — mở cài đặt chế độ tích hợp` : 'Mở cài đặt chế độ tích hợp'}
-      aria-label={compact ? `${label}, mở cài đặt` : undefined}
     >
       <span className={`size-2 rounded-full ${dot}`} aria-hidden />
-      {!compact && <span className="font-medium whitespace-nowrap">{label}</span>}
-      {!compact && <Settings2 className="size-4 text-subtle" aria-hidden />}
-    </button>
+      <span className={compact ? 'sr-only' : 'font-medium whitespace-nowrap'}>{label}</span>
+    </p>
   )
 }
 
@@ -53,7 +43,7 @@ function readCollapsed(): boolean {
   }
 }
 
-export function AppLayout() {
+export function AppLayout(connection: Connection) {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const toggle = () =>
     setCollapsed((value) => {
@@ -79,7 +69,7 @@ export function AppLayout() {
             </div>
           </div>
           <div className="lg:hidden">
-            <ModeIndicator />
+            <ConnectionIndicator {...connection} />
           </div>
         </div>
         <nav aria-label="Điều hướng chính" className="flex gap-1 overflow-x-auto px-3 pb-2 lg:flex-col lg:px-3 lg:pb-0 lg:overflow-visible">
@@ -101,7 +91,7 @@ export function AppLayout() {
           ))}
         </nav>
         <div className="hidden px-3 pt-6 lg:block">
-          <ModeIndicator compact={collapsed} />
+          <ConnectionIndicator {...connection} compact={collapsed} />
         </div>
         <div className="hidden px-3 pt-3 lg:block">
           <button

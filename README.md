@@ -4,7 +4,7 @@ Template khởi tạo dự án theo **Spec-Driven Development (SDD)** và **Agen
 
 ## Chạy Booking Simulator cùng HotelOps trên máy mới
 
-Cần cài trước (Windows): [PowerShell 7.2+](https://aka.ms/powershell), [.NET SDK 10](https://dotnet.microsoft.com/download) (10.0.402 trở lên), [Node.js](https://nodejs.org) 22.12+ hoặc 20.19+, và SQL Server 2022+ (Developer hoặc Express) cho phép tài khoản Windows của bạn tạo database.
+Cần cài trước (Windows): [PowerShell 7.2+](https://aka.ms/powershell), [.NET SDK 10](https://dotnet.microsoft.com/download) (10.0.402 trở lên), [Node.js](https://nodejs.org) 22.12+ hoặc 20.19+, và SQL Server 2022+ (Developer hoặc Express) cho phép tài khoản Windows của bạn tạo database. SQL Server chỉ dùng cho HotelOps; Booking Simulator không có database.
 
 ```powershell
 git clone -b feat/booking-update-20261207 https://github.com/chihe186169/booking.git
@@ -21,7 +21,7 @@ Sau đó mở thư mục `booking` và **nhấp đúp**:
 
 Khi lỗi, cửa sổ giữ nguyên để đọc nguyên nhân; khi thành công, cửa sổ tự đóng và hai web vẫn chạy. Lần đầu có thể mất vài phút.
 
-Lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo `BookingSimulatorDB` và database mô phỏng `HotelOpsCompactSimulationTest`, rồi khởi động và chờ trạng thái `INTEGRATED`. Các lần sau dùng lại khóa và database đang có.
+Lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có.
 
 | Web | Địa chỉ | Đăng nhập |
 | :--- | :--- | :--- |
@@ -37,7 +37,7 @@ Tham số dưới đây dùng với script, hoặc thêm sau tên file `.bat` kh
 | `-SqlServer <tên>` | SQL Server không phải `localhost,1433`, `localhost` hay `.\SQLEXPRESS`. |
 | `-HotelOpsBackup <file.bak>` | Khởi tạo database HotelOps từ backup thay vì dữ liệu mô phỏng. Chỉ restore vào database chưa tồn tại; SQL Server phải đọc được file. |
 
-Script không reset, restore đè hay xóa database đã có, và giữ nguyên cấu hình đã đặt. Hai API Key khác nhau thì script dừng và chỉ cách xử lý. Tác vụ nền, email và AI của HotelOps luôn tắt khi chạy bằng script. Chỉ dùng cho môi trường phát triển (HTTP trên máy cục bộ). Chi tiết luật tích hợp: [tài liệu nghiệp vụ, mục 0](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md#0-tích-hợp-hotelops-spec-400).
+Script không reset, restore đè hay xóa database đã có, và giữ nguyên cấu hình đã đặt. Hai API Key khác nhau thì script dừng và chỉ cách xử lý. Tác vụ nền, email và AI của HotelOps luôn tắt khi chạy bằng script. Chỉ dùng cho môi trường phát triển (HTTP trên máy cục bộ). Chi tiết luật tích hợp: [tài liệu nghiệp vụ](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md).
 
 ## Bắt đầu ngay
 
@@ -113,7 +113,7 @@ Chọn tài liệu theo nhu cầu hiện tại, không cần đọc hết:
 | Xử lý lỗi, handoff, resume, ranh giới áp dụng | [Sổ tay tình huống](./docs/sdd-add-scenario-playbook.md) | Recovery khi bị block và biết khi nào không nên dùng full SDD. |
 | Thiết lập tech stack, command và chọn công cụ | [Hồ sơ kiến trúc](./docs/architecture-profile-guide.md) | Định nghĩa binding, lệnh verify và tiêu chí chọn tool. |
 | Điều phối nhiều Agent | [Hướng dẫn execution](./docs/multi-agent-orchestration-guide.md) | Route `direct` và `orchestrated` của `/add-execute`. |
-| Kết nối Booking Simulator với HotelOps | [Tài liệu nghiệp vụ, mục 0](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md#0-tích-hợp-hotelops-spec-400) | Cấu hình khóa tích hợp một lần, khởi động hai web và hiểu luật tích hợp. |
+| Kết nối Booking Simulator với HotelOps | [Tài liệu nghiệp vụ](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md) | Cấu hình khóa tích hợp một lần, khởi động hai web và hiểu luật tích hợp. |
 
 ## Chọn SDD hay ADD cho từng việc
 

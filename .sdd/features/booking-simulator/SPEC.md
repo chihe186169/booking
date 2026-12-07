@@ -1,5 +1,142 @@
 # SPEC — Lightweight Booking Simulator
 
+## v5.x — Room Board đọc và ghi trực tiếp HotelOps (stateless)
+
+| Trường | Giá trị |
+| :--- | :--- |
+| Version | `5.3.0` |
+| Status | `APPROVED & LOCKED` |
+| Hiệu lực | Mục này là đặc tả hiện hành duy nhất. Mọi nội dung từ "v4.0.0 (lịch sử)" trở xuống **bị thay thế**, trừ NFR-011 |
+| Architecture Profile | `.sdd/architecture-profile.md` v2.0.0 |
+| Thay đổi 5.3.0 | Thêm REQ-210 (input sai), AC-152, AC-153. Thông báo lỗi đọc body không còn lộ tên kiểu nội bộ |
+| Thay đổi 5.2.1 | Chỉ chỉnh văn bản sau lint/audit/trace: tách REQ-209 khỏi REQ-204, ghi rõ truy cập, dữ liệu và thời gian chờ đang có. Không đổi hành vi |
+
+### Quyết định của Human (nguyên văn)
+
+- "yêu cầu của nhóm cần đơn giản hóa web giả lập Booking, bỏ hẳn trang Booking và không cần database riêng nữa, không xóa database mà chỉ hủy liên kết database thôi"
+- "Không nhập khách và bỏ luôn chức năng chuyển phòng, chỉ giữ lại 4 nút Đặt phòng, check in, check out và hủy phòng"
+- "bỏ luôn cả chế độ chạy độc lập"
+- (v5.1.0) "Lấy toàn bộ tình trạng phòng trong HotelOps làm chủ đạo đồng bộ vào tình trạng phòng bên web giả lập Booking cho tôi. Ví dụ phòng 101 bên HotelOps là bảo trì nhưng bên Booking lại là đang bảo trì và khóa"
+- (v5.2.0) "có,  sửa nhãn thứ hai trên Booking để ghi chi tiết đúng như lễ tân HotelOps thấy"
+- (v5.3.0) "Bổ sung REQ và test cho VALIDATION_ERROR."
+
+### Phạm vi
+
+Một màn hình Room Board. HotelOps là nơi duy nhất lưu phòng và trạng thái. Simulator không lưu dữ liệu.
+
+Đã bỏ: trang Booking và chi tiết booking, dữ liệu khách, walk-in, chuyển phòng, chế độ độc lập, database và migration, lịch sử sự kiện, cấu hình tích hợp trên giao diện, API nhận callback, theo dõi và gửi lại lệnh dở dang, đối soát booking (REQ-189 hết hiệu lực), bảng giá mô phỏng. `BookingSimulatorDB` và dữ liệu trong đó được giữ nguyên, ứng dụng không kết nối tới.
+
+### Functional Requirements
+
+**REQ-203** — *Event-driven*
+
+> **WHEN** người vận hành mở hoặc làm mới Room Board, và định kỳ mỗi 5 giây, **the Booking Simulator SHALL** đọc phòng trực tiếp từ HotelOps, không giữ bản sao, và sắp xếp theo chi nhánh, tầng, mã phòng.
+
+**REQ-204** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** hiển thị tình trạng phòng theo đúng cách màn "Tình trạng phòng" của lễ tân HotelOps: cùng tên, cùng nhóm lọc và cùng cách đếm; giá trị lạ không bao giờ được coi là `READY`.
+
+Trạng thái chính, xét theo thứ tự:
+
+| HotelOps | `status` | Nhãn |
+| :--- | :--- | :--- |
+| `operationalStatus = RESERVED` | `RESERVED` | Đã đặt |
+| `operationalStatus = OCCUPIED` | `OCCUPIED` | Có khách |
+| `readiness = READY` | `READY` | Sẵn sàng |
+| `PENDING_CLEANING`, `CLEANING_IN_PROGRESS`, `PENDING_INSPECTION`, `REWORK_REQUIRED` | `NEEDS_CLEANING` | Cần dọn dẹp |
+| `BLOCKED` | `MAINTENANCE` | Bảo trì |
+| Giá trị khác (gồm `INACTIVE`) | `OUT_OF_SERVICE` | Ngưng sử dụng |
+
+- Mỗi phòng có một nhãn. Riêng phòng đã đặt hoặc có khách mà `readiness` khác `READY` có thêm nhãn thứ hai, ghi chi tiết như lễ tân HotelOps thấy. API trả nguyên mã trong `secondaryReadiness`: `PENDING_CLEANING` "Chờ dọn phòng", `CLEANING_IN_PROGRESS` "Đang dọn phòng", `PENDING_INSPECTION` "Chờ kiểm tra", `REWORK_REQUIRED` "Cần làm lại", `BLOCKED` "Bảo trì", `INACTIVE` "Ngưng sử dụng"; mã lạ hiện nguyên văn.
+- Nhóm lọc: Tất cả, Sẵn sàng, Đã đặt, Có khách, Cần dọn dẹp, Bảo trì. "Cần dọn dẹp" gồm cả `OUT_OF_SERVICE`; "Bảo trì" gồm cả phòng đã đặt hoặc có khách đang bị block.
+- Số đếm trên mỗi nhóm tính theo chi nhánh đang chọn, không đổi theo các bộ lọc khác.
+
+**REQ-205** — *State-driven*
+
+> **WHILE** phòng ở `READY` và không bị block, **the Booking Simulator SHALL** chỉ cho "Đặt phòng"; ở `RESERVED` chỉ cho "Check-in" và "Hủy phòng"; ở `OCCUPIED` chỉ cho "Check-out"; ở trạng thái khác không cho thao tác nào.
+
+**REQ-206** — *Event-driven*
+
+> **WHEN** người vận hành chọn một thao tác, **the Booking Simulator SHALL** chuyển sang HotelOps kèm phiên bản phòng (`rowVersion`) đang hiển thị và một khóa thao tác mới, không hỏi thông tin khách, rồi đọc lại bảng; "Check-out" và "Hủy phòng" phải được xác nhận trước khi gửi.
+
+**REQ-207** — *Unwanted*
+
+> **IF** HotelOps từ chối, lệnh không gửi được hoặc không rõ kết quả, **THEN the Booking Simulator SHALL** báo thất bại lần lượt bằng `HOTELOPS_REJECTED`, `HOTELOPS_UNREACHABLE` hoặc `HOTELOPS_RESULT_UNKNOWN`, không tự gửi lại, và với kết quả chưa rõ thì yêu cầu làm mới để kiểm tra.
+
+**REQ-208** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** lấy API Key từ cấu hình phía server (User Secrets hoặc biến môi trường), chỉ gửi trong header, không đưa vào giao diện, response hay log, luôn kiểm tra chứng chỉ TLS và không đi theo chuyển hướng.
+
+**REQ-209** — *Unwanted*
+
+> **IF** không đọc được HotelOps hoặc chưa cấu hình địa chỉ hay khóa, **THEN the Booking Simulator SHALL** báo lỗi `HOTELOPS_UNREACHABLE` và khóa mọi thao tác trên dữ liệu cũ đang hiển thị.
+
+**REQ-210** — *Unwanted*
+
+> **IF** yêu cầu thao tác thiếu `action` hoặc `rowVersion`, `rowVersion` rỗng, `action` không phải một trong bốn thao tác, hoặc body không đọc được, **THEN the Booking Simulator SHALL** trả `400` `VALIDATION_ERROR` theo schema lỗi, không lộ tên kiểu nội bộ và không gọi HotelOps.
+
+### API của Simulator
+
+| Method | Path | Kết quả |
+| :--- | :--- | :--- |
+| `GET` | `/api/rooms` | `200` `{ readAt, rooms: [{ room, rowVersion, availableActions }] }` |
+| `POST` | `/api/rooms/{roomId}/actions` | Body `{ action, rowVersion }` với `action` là `RESERVE`, `CHECK_IN`, `CHECK_OUT` hoặc `CANCEL`; thành công trả `204` |
+
+Lỗi theo schema `{ error_code, message, request_id, timestamp }`: `VALIDATION_ERROR` 400, `HOTELOPS_REJECTED` 409, `HOTELOPS_UNREACHABLE` 502, `HOTELOPS_RESULT_UNKNOWN` 502, `INTERNAL_ERROR` 500.
+
+### Acceptance Criteria
+
+| ID | Tiêu chí | REQ |
+| :--- | :--- | :--- |
+| AC-142 | API và web chạy được khi không có SQL Server hay connection string cho Simulator | 203 |
+| AC-143 | Giao diện chỉ có Room Board; đường dẫn khác chuyển về `/` | 203 |
+| AC-144 | Không có nút, trường khách hay luồng nào ngoài bốn thao tác | 205, 206 |
+| AC-145 | Mỗi trạng thái hiện đúng tập nút của REQ-205 | 204, 205 |
+| AC-146 | Lệnh bị từ chối hoặc không rõ kết quả hiện lỗi, không báo thành công, không gửi lần hai | 207 |
+| AC-147 | Mất kết nối HotelOps thì các nút bị khóa | 209 |
+| AC-148 | API Key không xuất hiện trong response hay bundle web | 208 |
+| AC-149 | Phòng đang bảo trì chỉ hiện một nhãn "Bảo trì", không kèm nhãn "Khóa" | 204 |
+| AC-150 | Chọn một chi nhánh thì số đếm sáu nhóm bằng số trên HotelOps của chi nhánh đó | 204 |
+| AC-151 | Phòng đã đặt hoặc có khách đang được dọn có thêm nhãn "Đang dọn phòng", không gộp thành "Cần dọn dẹp" | 204 |
+| AC-152 | `action` là `MOVE` hoặc số, thiếu trường, `rowVersion` rỗng, JSON dở hoặc body trống đều nhận `400` `VALIDATION_ERROR`; HotelOps không nhận kết nối nào | 210 |
+| AC-153 | Chứng chỉ không tin cậy thì khóa không được gửi đi; phản hồi chuyển hướng không được đi theo | 208 |
+
+### Truy cập, dữ liệu và độ tin cậy
+
+Mô tả hành vi đang có, không thêm yêu cầu mới.
+
+- **Danh tính:** Simulator không có đăng nhập, vai trò hay phiên. API của Simulator không xác thực người gọi, nên ai gọi được tới nó đều chạy được bốn thao tác bằng khóa hệ thống. Script khởi động chỉ mở API và web trên loopback; không triển khai ra mạng khi chưa có Human Decision về xác thực.
+- **Phân quyền:** HotelOps xác thực khóa hệ thống và quyết định lệnh có hợp lệ không; quyền theo nhân viên, vai trò lễ tân và ca làm việc không áp dụng cho khóa này, và khóa thao tác được mọi chi nhánh đang hoạt động. Khóa sai hoặc thiếu thì lệnh không được thực hiện (`HOTELOPS_UNREACHABLE`).
+- **Dữ liệu:** Simulator không lưu và không xóa dữ liệu. HotelOps giữ trạng thái phòng và ghi mỗi thao tác từ Simulator vào nhật ký của HotelOps với nguồn "Booking Simulator (PMS)". Đặt phòng hoàn tác được bằng "Hủy phòng"; Check-in và Check-out không có thao tác hoàn tác trên Simulator.
+- **Độ tin cậy:** mỗi lần gọi HotelOps chờ tối đa 10 giây; lệnh không được tự gửi lại (REQ-207).
+
+### Giới hạn đã biết
+
+- Simulator không còn chống tác động nhầm khách theo booking; việc chặn thao tác trên dữ liệu cũ dựa vào kiểm tra `rowVersion` của HotelOps.
+- Web HotelOps ở chế độ `VITE_PMS_INTEGRATED=true` vẫn ẩn nút chuyển phòng và ghi rằng thao tác này làm trên Booking Simulator. Từ v5.0.0 không web nào chuyển phòng được; sửa HotelOps nằm ngoài phạm vi và cần Human quyết định.
+
+## AI Agent Recommendation (v5.3.0)
+
+- Status: PENDING HUMAN REVIEW
+- Scope: SPEC 5.3.0, phần v5.x (REQ-203..210, AC-142..153)
+- Recommendation: duyệt và khóa.
+- Evidence: `.sdd/reviews/lint-audit-trace-booking-simulator-261208.md`
+- Risks and assumptions: API Simulator không xác thực người gọi; chỉ dùng trên loopback.
+- Alternatives considered: để `VALIDATION_ERROR` chỉ ở bảng API; không chọn vì Human yêu cầu có REQ và test.
+- Required human decision: duyệt SPEC 5.3.0.
+
+## Human Final Review (v5.3.0)
+
+- Status: APPROVED
+- Decision: "Tôi là tranc (Project Owner), chính thức đồng ý duyệt các tài liệu và thay đổi code đã báo cáo, đồng thời cho phép commit và push cả hai repository."
+- Reviewer: tranc (Project Owner)
+- Reviewed at: 2026-12-08T00:49:16+07:00
+- Follow-up: `/git-validate --scope=commit --feature=booking-simulator`
+
+---
+
+## v4.0.0 (lịch sử)
+
 | Trường | Giá trị |
 | :--- | :--- |
 | Feature slug | `booking-simulator` |

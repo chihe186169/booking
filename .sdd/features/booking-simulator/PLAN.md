@@ -1,5 +1,50 @@
 # PLAN — Booking Simulator
 
+## v5.0.0 — Bỏ trang Booking và database (2026-12-07)
+
+Status: `APPROVED`. Spec nguồn: `SPEC.md` v5.3.0. Architecture Profile: v2.0.0. Các phần từ "v4.0.0 (lịch sử)" trở xuống bị thay thế.
+
+Luồng dữ liệu: `web` → `RoomsController` → `RoomBoardQuery` / `RoomActionHandler` → port `IHotelOpsGateway` → `HotelOpsGateway` → HotelOps `/api/v2/pms`. Không có persistence, poller hay trạng thái trong bộ nhớ.
+
+| REQ | Component | Task | Kiểm chứng |
+| :--- | :--- | :--- | :--- |
+| 203 | `RoomBoardQuery`, `HotelOpsGateway.ReadSnapshotAsync`, `App.tsx` | T080, T081 | `RoomUseCaseTests` |
+| 204 | `HotelOpsGateway.MapStatus`, `labels.ts`, `rooms.ts`, `RoomBoardPage` | T085, T086 | `HotelOpsGatewayTests`, `RoomBoardPage.test.tsx` |
+| 205 | `RoomBoardQuery.ActionsFor`, `RoomBoardPage` | T080, T081 | `RoomUseCaseTests`, `RoomBoardPage.test.tsx` |
+| 206, 207 | `RoomsController`, `RoomActionHandler`, `HotelOpsGateway.SendAsync`, `RoomBoardPage` | T080, T081 | `RoomUseCaseTests`, `RoomBoardPage.test.tsx` |
+| 208 | `HotelOpsGateway`, cấu hình `HttpClient` trong `Program.cs` | T080, T088 | `HotelOpsGatewayTests` (khóa), `RunningApiTests` (TLS, chuyển hướng) |
+| 209 | `RoomBoardQuery`, `RoomBoardPage` | T080, T081 | `RoomUseCaseTests`, `RoomBoardPage.test.tsx` |
+| 210 | `RoomsController`, cấu hình JSON và lỗi model trong `Program.cs` | T089 | `RunningApiTests` |
+
+Ghi nhận quy trình: T080..T086 được thực thi theo quyết định phạm vi của Human trước khi Plan này và Architecture Profile v2.0.0 được duyệt, và không có Action Record riêng. Không tạo bù hay sửa lịch sử.
+
+Command: mục 7 của Architecture Profile.
+Rủi ro: lệnh không rõ kết quả không còn được theo dõi (người vận hành làm mới để kiểm tra); chuyển phòng không còn trên web nào khi HotelOps ở chế độ tích hợp.
+
+Rollback: khôi phục source từ commit `a4aa3c9`. Database không bị đụng tới nên không cần khôi phục dữ liệu.
+
+## AI Agent Recommendation (v5)
+
+- Status: PENDING HUMAN REVIEW
+- Scope: PLAN v5 theo SPEC 5.3.0
+- Recommendation: duyệt.
+- Evidence: bảng REQ ở trên và phần Trace của `lint-audit-trace-booking-simulator-261208.md`
+- Risks and assumptions: code được làm trước khi Plan được duyệt (ghi nhận ở trên).
+- Alternatives considered: không có.
+- Required human decision: duyệt Plan và ghi nhận sai lệch quy trình.
+
+## Human Final Review (v5)
+
+- Status: APPROVED
+- Decision: "Tôi là tranc (Project Owner), chính thức đồng ý duyệt các tài liệu và thay đổi code đã báo cáo, đồng thời cho phép commit và push cả hai repository."
+- Reviewer: tranc (Project Owner)
+- Reviewed at: 2026-12-08T00:49:16+07:00
+- Follow-up: `/git-validate --scope=commit --feature=booking-simulator`
+
+---
+
+## v4.0.0 (lịch sử)
+
 | Trường | Giá trị |
 | :--- | :--- |
 | Feature | `booking-simulator` |

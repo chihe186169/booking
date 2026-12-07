@@ -6,7 +6,8 @@ Một lệnh để cài đặt (lần đầu) và khởi động HotelOps cùng 
 .DESCRIPTION
 Hai repository mặc định nằm cạnh nhau; -HotelOpsRoot chỉ đường dẫn khác. Script kiểm tra .NET SDK, Node.js và
 SQL Server; cài dependencies còn thiếu; sinh hoặc dùng lại API Key trong User Secrets; chuẩn bị database còn
-thiếu; khởi động hai API và hai web; chờ tới khi kết nối INTEGRATED. Database đã có không bị reset hay ghi đè.
+thiếu của HotelOps; khởi động hai API và hai web; chờ tới khi Booking đọc được phòng từ HotelOps. Database đã
+có không bị reset hay ghi đè. Booking Simulator không dùng database.
 Tác vụ nền, email và AI của HotelOps bị tắt để không tự ghi dữ liệu. Tiến trình đang chạy của chính hai project
 được dùng lại; -Restart dừng rồi chạy lại (cần sau khi đổi code backend), -Stop chỉ dừng.
 -CopySimulationPassword chép mật khẩu của sim_admin/sim_manager (web HotelOps) vào clipboard.
@@ -18,7 +19,6 @@ param(
     [string]$SqlServer,
     [string]$HotelOpsDatabase = 'HotelOpsCompactSimulationTest',
     [string]$HotelOpsBackup,
-    [string]$BookingDatabase = 'BookingSimulatorDB',
     [int]$HotelOpsApiPort = 5081,
     [int]$HotelOpsWebPort = 5173,
     [int]$BookingApiPort = 5220,
@@ -118,27 +118,19 @@ function Test-SqlConnection([string]$connectionString) {
     catch { return $false }
 }
 
-$bookingSecretsPath = Get-ProjectSecretsPath $bookingCsproj
-$bookingSecrets = Read-Secrets $bookingSecretsPath
+$bookingSecrets = Read-Secrets (Get-ProjectSecretsPath $bookingCsproj)
 $hotelOpsDb = [string](Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['ConnectionStrings:HotelOpsDb']
-$bookingDb = [string]$bookingSecrets['ConnectionStrings:BookingSimulator']
 
-$defaultServer = 'localhost,1433'   # server trong appsettings.json của Booking
-$requestedServer = $SqlServer
 function Test-SqlServerName([string]$server) {
     Test-SqlConnection "Server=$server;Integrated Security=True;TrustServerCertificate=True"
 }
 if (-not $SqlServer) {
-    if ($bookingDb) { $SqlServer = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($bookingDb).DataSource }
-    elseif ($hotelOpsDb) { $SqlServer = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($hotelOpsDb).DataSource }
+    if ($hotelOpsDb) { $SqlServer = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($hotelOpsDb).DataSource }
     else {
-        $SqlServer = $defaultServer, 'localhost', '.\SQLEXPRESS' | Where-Object { Test-SqlServerName $_ } | Select-Object -First 1
+        $SqlServer = 'localhost,1433', 'localhost', '.\SQLEXPRESS' | Where-Object { Test-SqlServerName $_ } | Select-Object -First 1
     }
 }
-# Booking chưa có connection string riêng thì giữ mặc định của appsettings khi server đó còn dùng được.
-$bookingServer = if (-not $requestedServer -and (Test-SqlServerName $defaultServer)) { $defaultServer } else { $SqlServer }
-$bookingTarget = if ($bookingDb) { $bookingDb } else { "Server=$bookingServer;Database=$BookingDatabase;Trusted_Connection=True;TrustServerCertificate=True" }
-if (-not $SqlServer -or -not (Test-SqlConnection $bookingTarget)) {
+if (-not $SqlServer -or -not (Test-SqlServerName $SqlServer)) {
     throw 'Không kết nối được SQL Server bằng Windows Authentication. Cài SQL Server 2022 Developer/Express, bật dịch vụ, rồi chạy lại (instance khác mặc định: thêm -SqlServer <tên>).'
 }
 
@@ -155,13 +147,7 @@ $integration = @{ HotelOpsRoot = $hotelOps }
 if (-not $configuredUrl) { $integration.BaseUrl = $baseUrl }
 & (Join-Path $PSScriptRoot 'set-hotelops-integration.ps1') @integration
 
-# --- Database ---
-# appsettings đã trỏ localhost,1433/BookingSimulatorDB; chỉ ghi cấu hình riêng khi máy này khác mặc định.
-if (-not $bookingDb -and ($bookingServer -ne $defaultServer -or $BookingDatabase -ne 'BookingSimulatorDB')) {
-    $bookingSecrets = Read-Secrets $bookingSecretsPath
-    $bookingSecrets['ConnectionStrings:BookingSimulator'] = $bookingTarget
-    Save-Secrets $bookingSecretsPath $bookingSecrets
-}
+# --- Database HotelOps ---
 $database = @{ HotelOpsRoot = $hotelOps; SqlServer = $SqlServer; Database = $HotelOpsDatabase }
 if ($HotelOpsBackup) { $database.Backup = $HotelOpsBackup }
 & (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') @database
@@ -203,7 +189,7 @@ function Start-Service-OnPort([int]$port, [string]$name, [string]$file, [string[
             else { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
         }
     }
-    # Lần đầu API còn tạo database bằng migration nên chờ lâu hơn bình thường.
+    # Lần đầu API có thể khởi động chậm nên chờ lâu hơn bình thường.
     foreach ($attempt in 1..360) {
         if ($process.HasExited) { break }
         try { Invoke-WebRequest $probe -TimeoutSec 3 -SkipHttpErrorCheck | Out-Null; "$name đã chạy ở cổng $port."; return }
@@ -241,22 +227,25 @@ $bookingApi = "http://localhost:$BookingApiPort"
 Build-Project $BookingApiPort $bookingCsproj
 Start-Service-OnPort $BookingApiPort 'booking-api' 'dotnet' @(('"' + (Join-Path $bookingProject 'bin\Debug\net10.0\BookingSimulator.Api.dll') + '"')) $bookingProject ($development + @{
     ASPNETCORE_URLS = $bookingApi
-}) "$bookingApi/api/integration/hotelops/status"
+}) "$bookingApi/api/rooms"
 
 Start-Service-OnPort $BookingWebPort 'booking-web' 'node' @(('"' + (Join-Path $booking 'web\node_modules\vite\bin\vite.js') + '"'), '--host', '127.0.0.1', '--port', "$BookingWebPort", '--strictPort') (Join-Path $booking 'web') @{
     BOOKING_SIMULATOR_API_URL = $bookingApi
 } "http://127.0.0.1:$BookingWebPort/"
 
-# --- Kết nối và đồng bộ danh mục (Booking tự đồng bộ theo chu kỳ) ---
-foreach ($attempt in 1..60) {
-    $status = Invoke-RestMethod "$bookingApi/api/integration/hotelops/status" -TimeoutSec 10
-    if ($status.lastSuccessAt -and -not $status.lastError -and @($status.branches).Count) { break }
-    Start-Sleep -Seconds 1
+# --- Kiểm tra Booking đọc được phòng từ HotelOps ---
+foreach ($attempt in 1..30) {
+    $response = Invoke-WebRequest "$bookingApi/api/rooms" -TimeoutSec 30 -SkipHttpErrorCheck
+    if ($response.StatusCode -eq 200) { break }
+    Start-Sleep -Seconds 2
 }
-if ($status.mode -ne 'INTEGRATED' -or -not $status.lastSuccessAt -or $status.lastError) {
-    throw "Hai web đã chạy nhưng chưa tích hợp (mode=$($status.mode), lỗi=$($status.lastError)). Nếu vừa đổi cấu hình, chạy lại với -Restart."
+if ($response.StatusCode -ne 200) {
+    $detail = try { ($response.Content | ConvertFrom-Json).message } catch { "HTTP $($response.StatusCode)" }
+    throw "Hai web đã chạy nhưng chưa tích hợp: $detail Nếu vừa đổi code hoặc cấu hình, chạy lại với -Restart."
 }
-"Đã tích hợp, thấy $(@($status.branches).Count) chi nhánh. Booking: http://localhost:$BookingWebPort · HotelOps: http://localhost:$HotelOpsWebPort"
+$rooms = @(($response.Content | ConvertFrom-Json).rooms)
+$branches = @($rooms | ForEach-Object { $_.room.branchCode } | Sort-Object -Unique)
+"Đã tích hợp, thấy $($rooms.Count) phòng ở $($branches.Count) chi nhánh. Booking: http://localhost:$BookingWebPort · HotelOps: http://localhost:$HotelOpsWebPort"
 if ((Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['Simulation:LoginPassword']) {
     'Đăng nhập web HotelOps: sim_manager hoặc sim_admin; lấy mật khẩu bằng pwsh -File scripts/start-integrated.ps1 -CopySimulationPassword'
 }

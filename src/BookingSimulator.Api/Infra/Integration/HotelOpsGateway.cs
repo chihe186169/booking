@@ -10,19 +10,17 @@ namespace BookingSimulator.Api.Infra.Integration;
 
 /// <summary>
 /// Cấu hình kết nối HotelOps, bind từ section <c>Integration:HotelOps</c>. API Key đặt bằng User Secrets
-/// hoặc biến môi trường; không nằm trong source, database, log hay giao diện.
+/// hoặc biến môi trường; không nằm trong source, log hay giao diện.
 /// </summary>
 public sealed class HotelOpsOptions
 {
     public const string SectionName = "Integration:HotelOps";
 
-    /// <summary>Có địa chỉ này và API Key thì Simulator khởi động ở chế độ tích hợp.</summary>
+    /// <summary>Địa chỉ API HotelOps.</summary>
     public string? BaseUrl { get; set; }
 
     /// <summary>Khóa hệ thống với hệ thống, trùng với <c>PmsIntegration:ApiKey</c> của HotelOps.</summary>
     public string? ApiKey { get; set; }
-
-    public int PollIntervalSeconds { get; set; } = 5;
 }
 
 /// <summary>
@@ -43,8 +41,10 @@ public sealed class HotelOpsGateway(
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.CurrentValue.ApiKey);
 
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-185</summary>
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-187</summary>
+    /// <summary>
+    /// @ears .sdd/features/booking-simulator/SPEC.md#REQ-203
+    /// @ears .sdd/features/booking-simulator/SPEC.md#REQ-208
+    /// </summary>
     public async Task<HotelOpsSnapshot> ReadSnapshotAsync(
         string baseUrl,
         CancellationToken cancellationToken = default)
@@ -69,8 +69,7 @@ public sealed class HotelOpsGateway(
             return new HotelOpsSnapshot(
                 [.. branches.Values.Select(branch => new HotelOpsBranch(branch.BranchId, branch.Code, branch.Name))],
                 [.. rooms.Where(room => branches.ContainsKey(room.BranchId))
-                    .Select(room => new HotelOpsRoom(ToState(room, branches[room.BranchId]), room.RowVersion))],
-                []);
+                    .Select(room => new HotelOpsRoom(ToState(room, branches[room.BranchId]), room.RowVersion))]);
         }
         catch (Exception exception) when (IsTransport(exception, cancellationToken))
         {
@@ -78,8 +77,10 @@ public sealed class HotelOpsGateway(
         }
     }
 
-    /// <summary>Gửi đúng một lần; không bao giờ tự gửi lại một lệnh.</summary>
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-190</summary>
+    /// <summary>
+    /// Gửi đúng một lần; không bao giờ tự gửi lại một lệnh.
+    /// @ears .sdd/features/booking-simulator/SPEC.md#REQ-207
+    /// </summary>
     public async Task<HotelOpsCommandResult> SendAsync(
         string baseUrl,
         HotelOpsCommand command,
@@ -87,7 +88,7 @@ public sealed class HotelOpsGateway(
     {
         if (!IsConfigured)
         {
-            return new HotelOpsCommandResult(HotelOpsOutcome.NOT_SENT, KeyMissing, null);
+            return new HotelOpsCommandResult(HotelOpsOutcome.NOT_SENT, KeyMissing);
         }
 
         try
@@ -99,9 +100,7 @@ public sealed class HotelOpsGateway(
                 {
                     command.RowVersion,
                     command.OperationKey,
-                    command.Reason,
-                    command.TargetRoomId,
-                    command.TargetRowVersion,
+                    Reason = (string?)null,
                 },
                 options: Json);
 
@@ -110,13 +109,13 @@ public sealed class HotelOpsGateway(
 
             if (response.IsSuccessStatusCode)
             {
-                return new HotelOpsCommandResult(HotelOpsOutcome.SUCCESS, null, body);
+                return new HotelOpsCommandResult(HotelOpsOutcome.SUCCESS, null);
             }
 
             // HotelOps chặn khóa sai trước khi xử lý nghiệp vụ.
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                return new HotelOpsCommandResult(HotelOpsOutcome.NOT_SENT, KeyRejected, null);
+                return new HotelOpsCommandResult(HotelOpsOutcome.NOT_SENT, KeyRejected);
             }
 
             var code = ReadErrorCode(body) ?? $"HTTP_{(int)response.StatusCode}";
@@ -126,15 +125,15 @@ public sealed class HotelOpsGateway(
                     ? HotelOpsOutcome.UNKNOWN
                     : HotelOpsOutcome.REJECTED;
 
-            return new HotelOpsCommandResult(outcome, code, body);
+            return new HotelOpsCommandResult(outcome, code);
         }
         catch (HttpRequestException exception) when (NeverReachedServer(exception))
         {
-            return new HotelOpsCommandResult(HotelOpsOutcome.NOT_SENT, exception.HttpRequestError.ToString(), null);
+            return new HotelOpsCommandResult(HotelOpsOutcome.NOT_SENT, exception.HttpRequestError.ToString());
         }
         catch (Exception exception) when (IsTransport(exception, cancellationToken))
         {
-            return new HotelOpsCommandResult(HotelOpsOutcome.UNKNOWN, "NO_RESPONSE", null);
+            return new HotelOpsCommandResult(HotelOpsOutcome.UNKNOWN, "NO_RESPONSE");
         }
     }
 
@@ -152,22 +151,32 @@ public sealed class HotelOpsGateway(
         MapStatus(room.OperationalStatus, room.Readiness),
         room.IsBlocked,
         room.TurnoverNo,
-        room.CleaningStatus);
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-186</summary>
-    internal static RoomStatus MapStatus(string operationalStatus, string readiness) => operationalStatus switch
+        room.CleaningStatus,
+        SecondaryReadiness(room.OperationalStatus, room.Readiness));
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-204</summary>
+    public static RoomStatus MapStatus(string operationalStatus, string readiness) => operationalStatus switch
     {
         "OCCUPIED" => RoomStatus.OCCUPIED,
         "RESERVED" => RoomStatus.RESERVED,
-        _ => readiness switch
-        {
-            "READY" => RoomStatus.READY,
-            "PENDING_CLEANING" or "REWORK_REQUIRED" => RoomStatus.DIRTY,
-            "CLEANING_IN_PROGRESS" => RoomStatus.CLEANING,
-            "PENDING_INSPECTION" => RoomStatus.INSPECTION,
-            "BLOCKED" => RoomStatus.MAINTENANCE,
-            // Giá trị chưa biết không bao giờ được coi là sẵn sàng bán.
-            _ => RoomStatus.OUT_OF_SERVICE,
-        },
+        _ => FromReadiness(readiness),
+    };
+
+    /// <summary>
+    /// Phòng đã đặt hoặc có khách vẫn có thể đang chờ dọn hay bảo trì; giữ mã chi tiết của HotelOps.
+    /// @ears .sdd/features/booking-simulator/SPEC.md#REQ-204
+    /// </summary>
+    public static string? SecondaryReadiness(string operationalStatus, string readiness) =>
+        operationalStatus is "OCCUPIED" or "RESERVED" && readiness != "READY" ? readiness : null;
+
+    private static RoomStatus FromReadiness(string readiness) => readiness switch
+    {
+        "READY" => RoomStatus.READY,
+        "PENDING_CLEANING" or "CLEANING_IN_PROGRESS" or "PENDING_INSPECTION" or "REWORK_REQUIRED"
+            => RoomStatus.NEEDS_CLEANING,
+        "BLOCKED" => RoomStatus.MAINTENANCE,
+        // Giá trị chưa biết không bao giờ được coi là sẵn sàng bán.
+        _ => RoomStatus.OUT_OF_SERVICE,
     };
 
     private async Task<T> GetAsync<T>(string baseUrl, string path, CancellationToken cancellationToken)
@@ -200,6 +209,7 @@ public sealed class HotelOpsGateway(
     }
 
     private HttpClient Client() => httpClientFactory.CreateClient(HttpClientName);
+
     private static string? ReadErrorCode(string body)
     {
         try

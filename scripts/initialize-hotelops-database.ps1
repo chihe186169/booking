@@ -156,7 +156,6 @@ INSERT INTO memberships(branch_id,user_id,kind) SELECT branch_id,@manager,'BRANC
 
 INSERT INTO locations(branch_id,kind,code,name,floor_number)
  SELECT b.branch_id,'FLOOR',CONCAT(N'F',f.n),CONCAT(N'Tầng ',f.n),f.n FROM branches b CROSS JOIN (VALUES(1),(2)) f(n);
--- Mã loại phòng phải trùng RoomRates của Booking Simulator.
 INSERT INTO room_types(branch_id,code,name,capacity)
  SELECT b.branch_id,t.code,t.name,t.capacity FROM branches b CROSS JOIN
  (VALUES(N'STD',N'Standard',2),(N'SUP',N'Superior',2),(N'DLX',N'Deluxe',3)) t(code,name,capacity);
