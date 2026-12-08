@@ -7,8 +7,8 @@ Template khởi tạo dự án theo **Spec-Driven Development (SDD)** và **Agen
 Cần cài trước (Windows): [PowerShell 7.2+](https://aka.ms/powershell), [.NET SDK 10](https://dotnet.microsoft.com/download) (10.0.402 trở lên), [Node.js](https://nodejs.org) 22.12+ hoặc 20.19+, và SQL Server 2022+ (Developer hoặc Express) cho phép tài khoản Windows của bạn tạo database. SQL Server chỉ dùng cho HotelOps; Booking Simulator không có database.
 
 ```powershell
-git clone -b feat/booking-update-20261207 https://github.com/chihe186169/booking.git
-git clone -b feat/pms-integration-20261207 https://github.com/tuananh65/HotelOps.git
+git clone https://github.com/chihe186169/booking.git
+git clone https://github.com/tuananh65/HotelOps.git
 ```
 
 Sau đó mở thư mục `booking` và **nhấp đúp**:
@@ -19,7 +19,7 @@ Sau đó mở thư mục `booking` và **nhấp đúp**:
 | `STOP.bat` | Dừng hai hệ thống | `... -Stop` |
 | `RESTART.bat` | Dừng, khởi động lại và mở hai web | `... -Restart -OpenBrowser` |
 
-Khi lỗi, cửa sổ giữ nguyên để đọc nguyên nhân; khi thành công, cửa sổ tự đóng và hai web vẫn chạy. Lần đầu có thể mất vài phút.
+Khi lỗi, cửa sổ giữ nguyên để đọc nguyên nhân; khi thành công, cửa sổ tự đóng và hai web vẫn chạy. Lần đầu có thể mất vài phút. Cách xử lý từng lỗi: [Sửa lỗi khi chạy START.bat trên máy khác](./docs/huong-dan-sua-loi-start-bat.md).
 
 Lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có.
 
