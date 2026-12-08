@@ -5,7 +5,7 @@
 
 ## Mục đích
 
-Repository triển khai **Booking Simulator** — website mô phỏng đặt phòng nhỏ, độc lập, dùng để kiểm thử luồng tích hợp với HotelOps. Simulator quản lý phòng, booking, nhận phòng, trả phòng, chuyển phòng, hủy và trao đổi dữ liệu hai chiều với HotelOps. Nghiệp vụ Housekeeping nội bộ của HotelOps không thuộc repository này.
+Repository triển khai **Booking Simulator** — website mô phỏng đặt phòng nhỏ, độc lập, dùng để kiểm thử luồng tích hợp với HotelOps. Simulator chỉ có Room Board: đọc phòng trực tiếp từ HotelOps và gửi bốn thao tác đặt phòng, check-in, check-out, hủy phòng. Simulator không lưu dữ liệu và không có database. Nghiệp vụ Housekeeping nội bộ của HotelOps không thuộc repository này.
 
 Repository vận hành theo governance **SDD** (Spec-Driven Development) và **ADD** (Agent-Driven Development): Human quyết định, Agent thực thi có evidence, đặc tả chuẩn hóa nằm trong `.sdd/`.
 
@@ -27,10 +27,10 @@ Skill không được tự suy đoán HTTP framework, database, ORM/query layer,
 
 ### Tech stack đã approved
 
-- Backend: ASP.NET Core Web API, C#, EF Core + LINQ, EF Core Migrations, DI built-in, Swagger/OpenAPI.
+- Backend: ASP.NET Core Web API, C#, DI built-in, Swagger/OpenAPI.
 - Frontend: React + TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide React.
-- Database: Microsoft SQL Server, database riêng `BookingSimulatorDB`.
-- Tích hợp: REST hai chiều giữa Simulator và HotelOps, xác thực bằng API Key (không hardcode khóa).
+- Database: không có (Human Decision 2026-12-07). Không thêm lại persistence khi chưa có quyết định mới.
+- Tích hợp: Simulator gọi REST API của HotelOps, xác thực bằng API Key (không hardcode khóa).
 - Kiến trúc: monolith đơn giản.
 - Kiểm thử: xUnit (backend), Vitest và Playwright (frontend).
 - Chi tiết binding và exact verification command: `.sdd/architecture-profile.md`.
@@ -42,7 +42,7 @@ src/BookingSimulator.Api/
 ├── Domain/         # Entity, Value Object, Domain Event thuần C#
 ├── UseCase/        # Luồng ứng dụng, business logic và port
 ├── Interface/      # Controller, DTO và presenter
-├── Infra/          # EF Core DbContext, repository và external-service adapter
+├── Infra/          # Adapter gọi HotelOps
 └── Shared/         # Error, logger, bảo mật và tiện ích dùng chung
 ```
 

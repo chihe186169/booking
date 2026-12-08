@@ -9,10 +9,12 @@ const proxy = { '/api': { target: apiTarget, changeOrigin: true } }
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy },
+  // 5173 là cổng web HotelOps; cố định cổng riêng để hai web khởi động theo thứ tự nào cũng được.
+  server: { proxy, port: 5174, strictPort: true },
   preview: { proxy },
   test: {
     environment: 'jsdom',
+    pool: 'vmThreads',
     include: ['src/**/*.test.{ts,tsx}'],
   },
 })

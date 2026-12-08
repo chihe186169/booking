@@ -1,183 +1,118 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
-import {
-  ArrowRightLeft,
-  CalendarPlus,
-  Clock,
-  DoorOpen,
-  Lock,
-  LogIn,
-  LogOut,
-  RefreshCw,
-  Search,
-  UserRound,
-  UserRoundPlus,
-  X,
-  XCircle,
-} from 'lucide-react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { CalendarPlus, LogIn, LogOut, RefreshCw, Search, X, XCircle } from 'lucide-react'
 import {
   api,
-  ROOM_STATUSES,
   toApiError,
   type ApiError,
-  type BookingCommandResult,
-  type Room,
   type RoomAction,
-  type RoomBoardCounts,
-  type RoomBooking,
-  type RoomFilter,
-  type RoomStatus,
+  type RoomBoard,
+  type RoomBoardItem,
 } from '../lib/api-client'
-import { useApp } from '../lib/app-context'
-import { describeCommandResult } from '../lib/command-result'
-import { formatDate, formatDateTime, ROOM_STATUS_META, TONE_CLASS, TONE_STRIP } from '../lib/labels'
+import { formatDateTime, readinessMeta, ROOM_STATUS_META, TONE_CLASS, TONE_STRIP } from '../lib/labels'
+import { filterRooms, groupCounts, roomOptions, STATUS_GROUPS, type RoomFilter } from '../lib/rooms'
 import { controlBase, labelClass } from '../lib/styles'
-import { useDebounced } from '../lib/use-debounced'
-import { useResource } from '../lib/use-resource'
+import type { Resource } from '../lib/use-resource'
 import { PageHeader } from '../components/AppLayout'
-import { useCheckIn } from '../components/use-check-in'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
-import { Badge, BookingStatusBadge, RoomStatusBadge, SourceBadge } from '../components/StatusBadge'
+import { Badge, RoomStatusBadge } from '../components/StatusBadge'
+import { ToastViewport, type Toast } from '../components/ToastViewport'
 
-interface PendingAction {
-  kind: 'CHECK_OUT' | 'CANCEL'
-  room: Room
-  booking: RoomBooking
+const TOAST_MS = 6000
+const NO_FILTER: RoomFilter = { search: '', branchCode: '', floor: '', roomTypeCode: '', status: '' }
+
+const ACTION_META: Record<RoomAction, { label: string; icon: typeof LogIn; primary?: boolean }> = {
+  RESERVE: { label: 'Đặt phòng', icon: CalendarPlus, primary: true },
+  CHECK_IN: { label: 'Check-in', icon: LogIn, primary: true },
+  CHECK_OUT: { label: 'Check-out', icon: LogOut, primary: true },
+  CANCEL: { label: 'Hủy phòng', icon: XCircle },
 }
 
-/** Booking mà hành động nhanh áp dụng: đang lưu trú cho trả phòng/chuyển, đã đặt cho nhận/hủy. */
-function bookingFor(room: Room, action: RoomAction): RoomBooking | null {
-  const candidates = [room.currentBooking, room.upcomingBooking].filter((b): b is RoomBooking => b !== null)
-  const wanted = action === 'CHECK_OUT' || action === 'MOVE' ? 'IN_HOUSE' : 'RESERVED'
-  return candidates.find((b) => b.status === wanted) ?? null
+/** Hai thao tác khó hoàn tác phải xác nhận trước. */
+const CONFIRM_TEXT: Partial<Record<RoomAction, string>> = {
+  CHECK_OUT: 'Phòng sẽ được trả trên HotelOps và chuyển sang chờ dọn.',
+  CANCEL: 'Việc giữ phòng trên HotelOps sẽ bị hủy.',
 }
 
 /**
- * @ears .sdd/features/booking-simulator/SPEC.md#REQ-001 #REQ-002 #REQ-003 #REQ-004 #REQ-005 #REQ-006 #REQ-007 #REQ-098
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-204
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-205
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-206
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-207
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-209
  */
-export function RoomBoardPage() {
-  const navigate = useNavigate()
-  const { dataVersion, notify, refreshAll } = useApp()
-  const [search, setSearch] = useState('')
-  const [branchCode, setBranchCode] = useState('')
-  const [floor, setFloor] = useState('')
-  const [roomTypeCode, setRoomTypeCode] = useState('')
-  const [status, setStatus] = useState<RoomStatus | ''>('')
-  const debouncedSearch = useDebounced(search.trim(), 300)
-
-  const filter: RoomFilter = {
-    search: debouncedSearch || undefined,
-    branchCode: branchCode || undefined,
-    floor: floor ? Number(floor) : undefined,
-    roomTypeCode: roomTypeCode || undefined,
-    status: status || undefined,
-  }
-  const rooms = useResource(
-    () => api.rooms(filter),
-    [debouncedSearch, branchCode, floor, roomTypeCode, status, dataVersion],
-  )
-  // Tùy chọn bộ lọc lấy từ toàn bộ phòng, không phụ thuộc bộ lọc đang chọn.
-  const allRooms = useResource(() => api.rooms(), [dataVersion])
-  const options = useMemo(() => {
-    const items = allRooms.data?.items ?? []
-    const uniq = <T,>(values: T[]) => [...new Set(values)].sort()
-    return {
-      branches: uniq(items.map((r) => r.branchCode)),
-      floors: uniq(items.map((r) => r.floor)),
-      types: uniq(items.map((r) => r.roomTypeCode)),
-    }
-  }, [allRooms.data])
-
-  const [pending, setPending] = useState<PendingAction | null>(null)
+export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
+  const [filter, setFilter] = useState(NO_FILTER)
+  const set = (patch: Partial<RoomFilter>) => setFilter((current) => ({ ...current, ...patch }))
+  const [pending, setPending] = useState<{ action: RoomAction; item: RoomBoardItem } | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [actionError, setActionError] = useState<ApiError | null>(null)
-  const checkIn = useCheckIn()
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const nextId = useRef(1)
 
-  const activeFilters = [
-    search.trim() && `mã phòng chứa “${search.trim()}”`,
-    branchCode && `chi nhánh ${branchCode}`,
-    floor && `tầng ${floor}`,
-    roomTypeCode && `loại ${roomTypeCode}`,
-    status && `trạng thái ${ROOM_STATUS_META[status].label}`,
-  ].filter(Boolean) as string[]
-
-  const clearFilters = () => {
-    setSearch('')
-    setBranchCode('')
-    setFloor('')
-    setRoomTypeCode('')
-    setStatus('')
+  const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), [])
+  const notify = (toast: Omit<Toast, 'id'>) => {
+    const id = nextId.current++
+    setToasts((list) => [...list.slice(-3), { ...toast, id }])
+    window.setTimeout(() => dismiss(id), TOAST_MS)
   }
 
-  const runCommand = async (key: string, label: string, command: () => Promise<BookingCommandResult>) => {
-    setBusyKey(key)
+  const all = useMemo(() => board.data?.rooms ?? [], [board.data])
+  const items = filterRooms(all, filter)
+  const options = useMemo(() => roomOptions(all), [all])
+  const filtering = Object.values(filter).some((value) => value.trim() !== '')
+  // Dữ liệu cũ còn trên màn hình chỉ để tham khảo, không được thao tác trên đó.
+  const stale = board.data !== null && board.error !== null
+
+  const run = async (action: RoomAction, item: RoomBoardItem) => {
+    const label = `Phòng ${item.room.roomCode} · ${ACTION_META[action].label}`
+    setBusyKey(`${item.room.hotelOpsRoomId}:${action}`)
     setActionError(null)
     try {
-      const result = await command()
-      notify(describeCommandResult(label, result))
+      await api.act(item.room.hotelOpsRoomId, action, item.rowVersion)
+      notify({ tone: 'success', title: `${label}: HotelOps đã nhận` })
       setPending(null)
-      refreshAll()
     } catch (err) {
       const error = toApiError(err)
-      if (pending) setActionError(error)
+      if (CONFIRM_TEXT[action]) setActionError(error)
       else notify({ tone: 'error', title: `${label}: ${error.title}`, detail: error.message })
     } finally {
       setBusyKey(null)
+      board.reload()
     }
   }
 
-  const onAction = (room: Room, action: RoomAction) => {
-    const booking = bookingFor(room, action)
-    switch (action) {
-      case 'RESERVE':
-        navigate(`/bookings?new=reservation&room=${encodeURIComponent(room.roomCode)}`)
-        return
-      case 'WALK_IN':
-        navigate(`/bookings?new=walk-in&room=${encodeURIComponent(room.roomCode)}`)
-        return
-      case 'MOVE':
-        if (booking) navigate(`/bookings?booking=${encodeURIComponent(booking.bookingCode)}&action=move`)
-        return
-      case 'CHECK_IN':
-        if (booking) void checkIn.start(booking.bookingCode)
-        return
-      case 'CHECK_OUT':
-      case 'CANCEL':
-        if (booking) {
-          setActionError(null)
-          setPending({ kind: action, room, booking })
-        }
-        return
+  const onAction = (item: RoomBoardItem, action: RoomAction) => {
+    if (!CONFIRM_TEXT[action]) {
+      void run(action, item)
+      return
     }
+    setActionError(null)
+    setPending({ action, item })
   }
-
-  const items = rooms.data?.items ?? []
 
   return (
     <>
       <PageHeader
         title="Room Board"
-        description="Trạng thái vận hành, sẵn sàng đón khách và booking của từng phòng."
+        description="Trạng thái phòng đọc trực tiếp từ HotelOps."
         actions={
-          <>
-            <Button
-              icon={<RefreshCw className={`size-4 ${rooms.loading ? 'animate-spin' : ''}`} aria-hidden />}
-              onClick={refreshAll}
-            >
-              Làm mới
-            </Button>
-            <Button
-              variant="primary"
-              icon={<CalendarPlus className="size-4" aria-hidden />}
-              onClick={() => navigate('/bookings?new=reservation')}
-            >
-              Đặt phòng
-            </Button>
-          </>
+          <Button
+            icon={<RefreshCw className={`size-4 ${board.loading ? 'animate-spin' : ''}`} aria-hidden />}
+            onClick={board.reload}
+          >
+            Làm mới
+          </Button>
         }
       />
+
+      {stale && (
+        <p role="status" className="mb-4 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">
+          {board.error!.title}. {board.error!.message} Đang hiển thị dữ liệu đọc lúc{' '}
+          {formatDateTime(board.data!.readAt)}; tạm khóa thao tác.
+        </p>
+      )}
 
       <section aria-label="Bộ lọc phòng" className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(200px,1.4fr)_repeat(4,minmax(0,1fr))]">
         <div className="col-span-2 lg:col-span-1">
@@ -190,139 +125,111 @@ export function RoomBoardPage() {
               id="room-search"
               type="search"
               placeholder="VD: 10"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={filter.search}
+              onChange={(e) => set({ search: e.target.value })}
               className={`${controlBase} w-full pl-9`}
             />
           </div>
         </div>
-        <FilterSelect id="room-branch" label="Chi nhánh" value={branchCode} onChange={setBranchCode}
-          options={options.branches.map((b) => [b, b])} />
-        <FilterSelect id="room-floor" label="Tầng" value={floor} onChange={setFloor}
-          options={options.floors.map((f) => [String(f), `Tầng ${f}`])} />
-        <FilterSelect id="room-type" label="Loại phòng" value={roomTypeCode} onChange={setRoomTypeCode}
-          options={options.types.map((t) => [t, t])} />
-        <FilterSelect id="room-status" label="Trạng thái phòng" value={status}
-          onChange={(v) => setStatus(v as RoomStatus | '')}
-          options={ROOM_STATUSES.map((s) => [s, ROOM_STATUS_META[s].label])} />
+        <FilterSelect id="room-branch" label="Chi nhánh" value={filter.branchCode}
+          onChange={(branchCode) => set({ branchCode })} options={options.branches} />
+        <FilterSelect id="room-floor" label="Tầng" value={filter.floor}
+          onChange={(floor) => set({ floor })} options={options.floors} />
+        <FilterSelect id="room-type" label="Loại phòng" value={filter.roomTypeCode}
+          onChange={(roomTypeCode) => set({ roomTypeCode })} options={options.types} />
+        <FilterSelect id="room-status" label="Trạng thái phòng" value={filter.status}
+          onChange={(status) => set({ status })}
+          options={STATUS_GROUPS.map((s) => [s, ROOM_STATUS_META[s].label])} />
       </section>
 
-      {(allRooms.data?.counts ?? rooms.data?.counts) && (
-        <StatusCounts
-          counts={(allRooms.data?.counts ?? rooms.data?.counts)!}
-          selected={status}
-          onSelect={(s) => setStatus(s === status ? '' : s)}
-        />
+      {board.data && (
+        <StatusCounts rooms={filterRooms(all, { ...NO_FILTER, branchCode: filter.branchCode })} selected={filter.status}
+          onSelect={(status) => set({ status: status === filter.status ? '' : status })} />
       )}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
-        <p className="num">
-          {rooms.data ? `${items.length} / ${allRooms.data?.totalRooms ?? rooms.data.totalRooms} phòng` : ' '}
-        </p>
-        {activeFilters.length > 0 && (
-          <Button size="sm" variant="ghost" icon={<X className="size-3.5" aria-hidden />} onClick={clearFilters}>
+        <p className="num">{board.data ? `${items.length} / ${all.length} phòng` : ' '}</p>
+        {filtering && (
+          <Button size="sm" variant="ghost" icon={<X className="size-3.5" aria-hidden />} onClick={() => setFilter(NO_FILTER)}>
             Xóa bộ lọc
           </Button>
         )}
       </div>
 
-      {rooms.error && !rooms.data ? (
+      {board.error && !board.data ? (
         <div className="rounded-lg border border-line bg-surface">
-          <ErrorState error={rooms.error} onRetry={rooms.reload} />
+          <ErrorState error={board.error} onRetry={board.reload} />
         </div>
-      ) : !rooms.data ? (
+      ) : !board.data ? (
         <LoadingState label="Đang tải danh sách phòng…" />
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface">
-          <EmptyState
-            title="Không có phòng khớp bộ lọc"
-            description={`Đang lọc: ${activeFilters.join(', ') || 'không có'}.`}
-            action={
-              <Button size="sm" onClick={clearFilters}>
-                Xóa bộ lọc
-              </Button>
-            }
-          />
+          <EmptyState title={filtering ? 'Không có phòng khớp bộ lọc' : 'HotelOps chưa có phòng nào'} />
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-busy={rooms.loading}>
-          {items.map((room) => (
-            <RoomTile key={room.roomId} room={room} busyKey={busyKey ?? (checkIn.busy ? '*' : null)} onAction={onAction} />
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {items.map((item) => (
+            <RoomTile key={item.room.hotelOpsRoomId} item={item} busyKey={busyKey} disabled={stale} onAction={onAction} />
           ))}
         </ul>
       )}
 
       <ConfirmDialog
         open={pending !== null}
-        title={pending?.kind === 'CHECK_OUT' ? 'Xác nhận trả phòng' : 'Xác nhận hủy booking'}
-        confirmLabel={pending?.kind === 'CHECK_OUT' ? 'Trả phòng' : 'Hủy booking'}
-        tone={pending?.kind === 'CANCEL' ? 'danger' : 'primary'}
+        title={pending ? `Xác nhận ${ACTION_META[pending.action].label.toLowerCase()}` : ''}
+        confirmLabel={pending ? ACTION_META[pending.action].label : ''}
+        tone={pending?.action === 'CANCEL' ? 'danger' : 'primary'}
         busy={busyKey !== null}
         error={actionError}
         onClose={() => setPending(null)}
         onConfirm={() => {
           if (!pending) return
-          const code = pending.booking.bookingCode
-          if (pending.kind === 'CHECK_OUT')
-            void runCommand(`${pending.room.roomCode}:CHECK_OUT`, 'Trả phòng', () => api.checkOut(code))
-          else void runCommand(`${pending.room.roomCode}:CANCEL`, 'Hủy booking', () => api.cancel(code))
+          // Dùng phiên bản phòng lúc mở hộp thoại: phòng đổi trong lúc chờ thì HotelOps sẽ từ chối.
+          void run(pending.action, pending.item)
         }}
       >
         {pending && (
           <p>
-            Booking <span className="font-mono text-ink">{pending.booking.bookingCode}</span> của{' '}
-            <span className="font-medium text-ink">{pending.booking.guestName}</span> tại phòng{' '}
-            <span className="font-mono text-ink">{pending.room.roomCode}</span>.{' '}
-            {pending.kind === 'CHECK_OUT'
-              ? 'Phòng sẽ chuyển sang Bẩn và sự kiện trả phòng được gửi cho HotelOps.'
-              : 'Booking sẽ chuyển sang Đã hủy.'}
+            Phòng <span className="font-mono text-ink">{pending.item.room.roomCode}</span> ({pending.item.room.branchName}).{' '}
+            {CONFIRM_TEXT[pending.action]}
           </p>
         )}
       </ConfirmDialog>
-      {checkIn.dialog}
+      <ToastViewport toasts={toasts} onDismiss={dismiss} />
     </>
   )
 }
 
-/**
- * Đếm tám trạng thái trên toàn bộ phòng; "phòng trống" và "sẵn sàng đón khách" là hai số tách biệt.
- * @ears .sdd/features/booking-simulator/SPEC.md#REQ-098
- */
 function StatusCounts({
-  counts,
+  rooms,
   selected,
   onSelect,
 }: {
-  counts: RoomBoardCounts
-  selected: RoomStatus | ''
-  onSelect: (status: RoomStatus) => void
+  rooms: RoomBoardItem[]
+  selected: string
+  onSelect: (status: string) => void
 }) {
+  const counts = groupCounts(rooms)
+  const chips = [
+    { value: '', label: 'Tất cả', tone: 'neutral' as const, count: rooms.length },
+    ...STATUS_GROUPS.map((s) => ({ value: s, ...ROOM_STATUS_META[s], count: counts[s] })),
+  ]
   return (
     <section aria-label="Thống kê trạng thái phòng" className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-      {ROOM_STATUSES.map((s) => {
-        const meta = ROOM_STATUS_META[s]
-        return (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={selected === s}
-            onClick={() => onSelect(s)}
-            className={`num inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs ring-1 ring-inset ${TONE_CLASS[meta.tone]} ${
-              selected === s ? 'outline-2 outline-offset-1 outline-accent' : ''
-            }`}
-          >
-            {meta.label}
-            <span className="font-semibold">{counts.byStatus[s] ?? 0}</span>
-          </button>
-        )
-      })}
-      <span className="mx-1 h-5 w-px bg-line" aria-hidden />
-      <span className="num text-muted" title="Phòng không OCCUPIED và không RESERVED">
-        Phòng trống: <span className="font-semibold text-ink">{counts.vacantRooms}</span>
-      </span>
-      <span className="num text-muted" title="Phòng READY, không bị khóa, không có booking giữ">
-        Sẵn sàng đón khách: <span className="font-semibold text-ink">{counts.readyForGuest}</span>
-      </span>
+      {chips.map((chip) => (
+        <button
+          key={chip.value}
+          type="button"
+          aria-pressed={selected === chip.value}
+          onClick={() => onSelect(chip.value)}
+          className={`num inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs ring-1 ring-inset ${TONE_CLASS[chip.tone]} ${
+            selected === chip.value ? 'outline-2 outline-offset-1 outline-accent' : ''
+          }`}
+        >
+          {chip.label}
+          <span className="font-semibold">{chip.count}</span>
+        </button>
+      ))}
     </section>
   )
 }
@@ -357,99 +264,48 @@ function FilterSelect({
   )
 }
 
-const ACTION_META: Record<RoomAction, { label: string; icon: typeof LogIn; primary?: boolean }> = {
-  CHECK_IN: { label: 'Nhận phòng', icon: LogIn, primary: true },
-  CHECK_OUT: { label: 'Trả phòng', icon: LogOut, primary: true },
-  WALK_IN: { label: 'Walk-in', icon: UserRoundPlus, primary: true },
-  RESERVE: { label: 'Đặt phòng', icon: CalendarPlus },
-  MOVE: { label: 'Chuyển phòng', icon: ArrowRightLeft },
-  CANCEL: { label: 'Hủy', icon: XCircle },
-}
-
 function RoomTile({
-  room,
+  item,
   busyKey,
+  disabled,
   onAction,
 }: {
-  room: Room
+  item: RoomBoardItem
   busyKey: string | null
-  onAction: (room: Room, action: RoomAction) => void
+  disabled: boolean
+  onAction: (item: RoomBoardItem, action: RoomAction) => void
 }) {
-  const tone = ROOM_STATUS_META[room.status].tone
-  const booking = room.currentBooking ?? room.upcomingBooking
-  const bookingLabel = room.currentBooking ? 'Booking hiện tại' : 'Booking sắp tới'
+  const { room, availableActions } = item
 
   return (
     <li className="relative flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
-      <span className={`absolute inset-y-0 left-0 w-1 ${TONE_STRIP[tone]}`} aria-hidden />
-      <div className="flex items-start justify-between gap-3 px-4 pt-3.5 pl-5">
-        <div className="min-w-0">
-          <p className="flex items-baseline gap-2">
-            <span className="num text-xl font-semibold tracking-tight">{room.roomCode}</span>
-            <span className="truncate text-xs text-muted">
-              {room.roomTypeCode} · Tầng {room.floor} · {room.capacity} khách · {room.branchCode}
-            </span>
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <RoomStatusBadge status={room.status} />
-            {room.isReadyForGuest ? (
-              <Badge tone="success" title="Phòng sẵn sàng đón khách">
-                <DoorOpen className="size-3" aria-hidden /> Đón khách được
-              </Badge>
-            ) : (
-              <Badge tone="neutral" title="Phòng chưa sẵn sàng đón khách">
-                Chưa đón khách
-              </Badge>
-            )}
-            {room.isBlocked && (
-              <Badge tone="danger" title="Phòng bị khóa">
-                <Lock className="size-3" aria-hidden /> Khóa
-              </Badge>
-            )}
-          </div>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="num text-xs text-muted" title="Số lượt quay vòng phòng">
+      <span className={`absolute inset-y-0 left-0 w-1 ${TONE_STRIP[ROOM_STATUS_META[room.status].tone]}`} aria-hidden />
+      <div className="px-4 pt-3.5 pb-3 pl-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="num text-xl font-semibold tracking-tight">{room.roomCode}</span>
+          <span className="num shrink-0 text-xs text-muted" title="Số lượt quay vòng phòng">
             Turnover <span className="font-semibold text-ink">{room.turnoverNo}</span>
-          </p>
-          <div className="mt-1">
-            <SourceBadge source={room.lastStatusSource} always />
-          </div>
+          </span>
+        </div>
+        <p className="mt-0.5 text-xs text-muted">
+          {room.roomTypeName || room.roomTypeCode} · {room.floorName || `Tầng ${room.floor}`} · {room.capacity} khách ·{' '}
+          {room.branchName || room.branchCode}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <RoomStatusBadge status={room.status} />
+          {room.secondaryReadiness && (
+            <Badge tone={readinessMeta(room.secondaryReadiness).tone}>
+              {readinessMeta(room.secondaryReadiness).label}
+            </Badge>
+          )}
         </div>
       </div>
-
-      <div className="mx-4 mt-3 ml-5 min-h-[58px] rounded-md bg-canvas px-3 py-2 text-sm">
-        {booking ? (
-          <>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted">{bookingLabel}</span>
-              <BookingStatusBadge status={booking.status} />
-            </div>
-            <p className="mt-0.5 flex items-center gap-1.5 truncate font-medium">
-              <UserRound className="size-3.5 shrink-0 text-subtle" aria-hidden />
-              <span className="truncate">{booking.guestName}</span>
-              <span className="font-normal text-muted">· {booking.guestCount} khách</span>
-            </p>
-            <p className="num text-xs text-muted">
-              {formatDate(booking.checkInDate)} → {formatDate(booking.checkOutDate)} ·{' '}
-              <span className="font-mono">{booking.bookingCode}</span>
-            </p>
-          </>
-        ) : (
-          <p className="py-2 text-muted">Không có booking hiện tại hoặc sắp tới.</p>
-        )}
-      </div>
-
-      <p className="mx-4 mt-2 mb-3 ml-5 flex items-center gap-1.5 text-xs text-subtle">
-        <Clock className="size-3" aria-hidden />
-        Cập nhật trạng thái: {formatDateTime(room.lastStatusAt)}
-      </p>
 
       <div className="mt-auto flex flex-wrap gap-1.5 border-t border-line px-4 py-3 pl-5">
-        {room.availableActions.length === 0 ? (
+        {availableActions.length === 0 ? (
           <span className="text-xs text-subtle">Không có thao tác khả dụng ở trạng thái này.</span>
         ) : (
-          room.availableActions.map((action) => {
+          availableActions.map((action) => {
             const meta = ACTION_META[action]
             const Icon = meta.icon
             return (
@@ -458,9 +314,9 @@ function RoomTile({
                 size="sm"
                 variant={meta.primary ? 'primary' : 'secondary'}
                 icon={<Icon className="size-3.5" aria-hidden />}
-                loading={busyKey === `${room.roomCode}:${action}`}
-                disabled={busyKey !== null}
-                onClick={() => onAction(room, action)}
+                loading={busyKey === `${room.hotelOpsRoomId}:${action}`}
+                disabled={disabled || busyKey !== null}
+                onClick={() => onAction(item, action)}
               >
                 {meta.label}
               </Button>

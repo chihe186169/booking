@@ -1,11 +1,46 @@
 # TASKS — Booking Simulator
 
+## v5.3.0 — Hoàn thiện sau nghiệm thu (2026-12-08)
+
+- [x] T087 — REQ-206: thông báo kết quả không còn lặp chữ "phòng". `npm run test`.
+- [x] T088 — REQ-208, AC-153: test chứng chỉ không tin cậy và chuyển hướng trên API chạy thật. `dotnet test BookingSimulator.slnx -c Release`.
+- [x] T089 — REQ-210, AC-152: test input sai; tắt thông báo lỗi lộ tên kiểu nội bộ. `dotnet test BookingSimulator.slnx -c Release`.
+
+Execution Record (2026-12-08, `solo`/`direct`):
+
+- Yêu cầu của Human: "Hoàn thiện các vấn đề còn lại trong một lượt".
+- File: `Program.cs`, `RoomsController.cs`, `RunningApiTests.cs`, `RoomBoardPage.tsx`, `RoomBoardPage.test.tsx`.
+- Trước khi sửa: backend 38 pass, 2 fail (lộ tên kiểu); web 8 pass, 1 fail (lặp chữ). Sau khi sửa: backend 41 pass, web 9 pass, e2e 2 pass, typecheck, lint và build pass.
+- Kiểm tra ngược: tạm cho phép chuyển hướng và nhận mọi chứng chỉ thì hai test REQ-208 fail; sau đó khôi phục `Program.cs`.
+- Chờ post-code Human Final Review.
+
+## v5.1.0 — Tình trạng phòng theo HotelOps
+
+- [x] T085 — REQ-204, AC-149, AC-150: ánh xạ, nhãn, nhóm lọc và số đếm theo màn lễ tân HotelOps; test backend và web.
+- [x] T086 — REQ-204, AC-151: nhãn thứ hai ghi chi tiết theo mã readiness của HotelOps.
+
+## v5.0.0 — Bỏ trang Booking và database (2026-12-07)
+
+Status: thực thi theo phạm vi Human quyết định; chờ post-code Human Final Review. Các phần từ "v4.0.0 (lịch sử)" trở xuống không còn là việc phải làm.
+
+- [x] T080 — Backend chỉ còn đọc phòng và chuyển bốn thao tác sang HotelOps; gỡ EF Core, migration và controller cũ (REQ-203..209). `dotnet test BookingSimulator.slnx -c Release`.
+- [x] T081 — Web chỉ còn Room Board với bốn nút (REQ-204..207, REQ-209). `npm run typecheck`, `lint`, `test`, `build`, `test:e2e`.
+- [x] T082 — Script khởi động không còn tạo hay kết nối database Booking (AC-142).
+- [x] T083 — Cập nhật đặc tả, Architecture Profile và tài liệu.
+- [x] T084 — Human thử bốn thao tác trên HotelOps thật. Human xác nhận 2026-12-08: "Tôi đã nghiệm thu trực tiếp T084, cả sáu bước đều đạt và trạng thái hai web đồng bộ đúng."
+
+Bằng chứng: `.sdd/reviews/post-code-booking-simulator-261207-remove-bookings-and-database.md`.
+
+---
+
+## v4.0.0 (lịch sử)
+
 | Trường | Giá trị |
 | :--- | :--- |
 | Feature | `booking-simulator` |
-| Version | `3.0.0` |
-| Status | `APPROVED` |
-| Nguồn | `PLAN.md` v3.0.0 `APPROVED` (delta §17, 2026-12-06T10:32:01+07:00); `SPEC.md` v3.0.1 `APPROVED & LOCKED` (traceability: SPEC 3.0.1 REQ-117..143 → PLAN §17 → T032..T042) |
+| Version | `4.0.0` |
+| Status | `DRAFT` — Nhóm 11 (T074..T079) thực thi theo phạm vi Human duyệt 2026-12-07 (SPEC 3.4.0 / PLAN 3.4.0): T074..T077 `[x]`; T078, T079 còn mở (xem bằng chứng ở Nhóm 11); Human cho phép thực thi đợt A không cần duyệt riêng (2026-12-06); T057 `[x]`, T058 `[x]` (Human nghiệm thu đợt A), T059 `[x]` code+test, T060 `[x]` (Human nghiệm thu đợt B 2026-12-07); T061 trở đi chưa triển khai |
+| Nguồn | `PLAN.md` v3.2.0 `APPROVED` (delta §18, §18.10); `SPEC.md` v3.2.0 `APPROVED & LOCKED` (traceability: REQ-144..184 → PLAN §18 → T057..T071; T032..T042 giữ nguyên) |
 | Architecture Profile | `.sdd/architecture-profile.md` v1.2.0 `APPROVED` |
 | Ownership / Execution | `solo` / `direct` |
 
@@ -695,6 +730,283 @@ Quy tắc: viết test trước khi sửa; chỉ đổi file trong boundary củ
 
 ---
 
+## Nhóm 10 — Delta SPEC 3.1.0 / PLAN 3.1.0 (T057..T073; T043..T056 thuộc v4 đã rollback, không dùng lại)
+
+Bốn đợt A→B→C→D; mỗi đợt dừng ở Human Checkpoint (Human kiểm tra trên localhost) trước khi sang đợt sau. Migration C và D: sinh trong repo, diễn tập trên DB cô lập, **không áp lên `BookingSimulatorDB` khi chưa có Human Approval**. Không đổi integration contract; không sửa HotelOps2; không commit/push.
+
+### T057 — Đợt A — nhãn trạng thái và bỏ thông tin trùng (frontend)
+- Intent reference: `REQ-160`..`REQ-163`; AC-092, AC-093
+- Input and expected outcome: `DIRTY`→"Cần dọn dẹp"; radio `USED`/lịch sử Room Move→"Cần vệ sinh lại"; bỏ badge "Đón khách được"/"Chưa đón khách"; READY chỉ "Sẵn sàng" (+"Khóa"); soát và bỏ bộ đếm sẵn sàng đón khách nếu trùng số đếm theo trạng thái; không đổi enum, payload, backend
+- Layer and file boundary: `web/src/lib/labels.ts`, `web/src/lib/labels.test.ts`, `web/src/pages/RoomBoardPage.tsx`, `web/src/components/BookingDetailDrawer.tsx`, `web/src/components/StatusBadge.tsx`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: N/A (Human checkpoint ở T058)
+- High-risk review route: N/A
+- Post-code review: N/A
+- Execution readiness: single-owned; direct
+- blockedBy: —
+- Estimated effort: 2h
+- Profile binding and exact verification command: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` (tại `D:\FULearning\Booking\web`)
+- Scope category: UI contract (nhãn)
+- Shared contract and sync-back: PLAN §18.1; ghi kết quả soát bộ đếm vào Progress Log
+
+### T058 — Đợt A — E2E hồi quy nhãn và Human Checkpoint A
+- Intent reference: `REQ-160`..`REQ-163`; AC-092, AC-093
+- Input and expected outcome: Cập nhật assert nhãn trong E2E, chạy E2E trên DB cô lập; khởi động app tại `localhost:5173` cho Human kiểm tra; dừng chờ Human duyệt
+- Layer and file boundary: `web/e2e/room-turnover-loop.spec.ts`, `web/e2e/booking-information.spec.ts` (chỉ assert nhãn)
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human nghiệm thu AC-092, AC-093 trên trình duyệt
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T057
+- Estimated effort: 1h
+- Profile binding and exact verification command: `npm run test:e2e` (tại `D:\FULearning\Booking\web`)
+- Scope category: UI contract
+- Shared contract and sync-back: Human Checkpoint A
+
+### T059 — Đợt B — bốn tình trạng phòng nguồn, trang chi tiết booking, thanh bên thu gọn (frontend)
+- Intent reference: `REQ-166`, `REQ-167`, `REQ-182`..`REQ-184`; AC-094, AC-095, AC-118..AC-120
+- Input and expected outcome (SPEC 3.2.0): bốn radio tình trạng phòng nguồn (mặc định "Khách đã sử dụng phòng"); "Khách thấy phòng không sạch" lưu `reason` = `<lý do>[: <ghi chú>]` ≤ 500 ký tự; "Phòng cần bảo trì" cần ghi chú riêng; chi tiết booking là trang `/bookings/:bookingCode` hai cột; thanh bên thu gọn được; backend không đổi
+- Layer and file boundary: `web/src/components/BookingDetailDrawer.tsx`, `web/src/components/BookingDetailDrawer.test.ts`, `web/src/components/AppLayout.tsx`, `web/src/pages/BookingDetailPage.tsx`, `web/src/pages/BookingsPage.tsx`, `web/src/pages/RoomBoardPage.tsx`, `web/src/App.tsx`, `web/src/lib/labels.ts`, `web/e2e/room-turnover-loop.spec.ts`, `web/e2e/booking-information.spec.ts`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human nghiệm thu AC-094, AC-095, AC-118..AC-120
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T058 (Human duyệt đợt A)
+- Estimated effort: 3h
+- Profile binding and exact verification command: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` (tại `D:\FULearning\Booking\web`); `npm run test:e2e` (tại `D:\FULearning\Booking\web`); `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`)
+- Scope category: UI contract
+- Shared contract and sync-back: Human Checkpoint B
+
+### T060 — Đợt B — Human Checkpoint B
+- Intent reference: `REQ-166`, `REQ-167`, `REQ-182`..`REQ-184`; AC-094, AC-095, AC-118..AC-120
+- Input and expected outcome: Khởi động app tại `localhost:5173` cho Human kiểm tra; dừng chờ duyệt
+- Layer and file boundary: —
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human nghiệm thu đợt B
+- High-risk review route: N/A
+- Post-code review: N/A
+- Execution readiness: single-owned; direct
+- blockedBy: T059
+- Estimated effort: 0.5h
+- Profile binding and exact verification command: —
+- Scope category: UI contract
+- Shared contract and sync-back: Human Checkpoint B
+
+### T061 — Đợt C1 — Domain `HousekeepingStep`, rà soát đường đổi `Room.Status`, cấu hình EF, migration (chưa áp)
+- Intent reference: `REQ-144`..`REQ-148`; AC-102, AC-103, AC-107
+- Input and expected outcome: Enum + trường nullable; phương thức Room cho mọi đường vào/ra `MAINTENANCE`; `ResetFrom` đặt null; cấu hình EF; sinh migration, không áp
+- Layer and file boundary: `Domain/Enums/HousekeepingStep.cs`, `Domain/Entities/Room.cs`, `Infra/Persistence/Configurations/RoomConfiguration.cs`, `Infra/Persistence/Migrations/`, `Infra/Persistence/SimulationResetStore.cs`, `tests/BookingSimulator.Api.Tests/Rooms/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T060 (Human duyệt đợt B)
+- Estimated effort: 4h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`)
+- Scope category: persistence schema (1 cột nullable), room state transition
+- Shared contract and sync-back: PLAN §18.3; SPEC §5.8
+
+### T062 — Đợt C2 — handler mô phỏng bước vệ sinh, hoàn thành bảo trì, Room Move, inbound
+- Intent reference: `REQ-146`, `REQ-147`, `REQ-149`..`REQ-159`; AC-096..AC-106
+- Input and expected outcome: `SimulateHousekeepingStepHandler`, `CompleteMaintenanceHandler` mới; thu hẹp `SimulateRoomStatusHandler` từ `MAINTENANCE`; `RoomMoveHandler` `MAINTENANCE_REQUIRED`→step `DIRTY`; `ApplyInboundRoomStatusHandler` áp bảng §5.9 (giữ step khi `MAINTENANCE` lặp lại); không đổi contract
+- Layer and file boundary: `UseCase/Simulation/`, `UseCase/Bookings/RoomMoveHandler.cs`, `UseCase/Integration/ApplyInboundRoomStatusHandler.cs`, `tests/BookingSimulator.Api.Tests/Simulation/`, `tests/BookingSimulator.Api.Tests/Integration/`, `tests/BookingSimulator.Api.Tests/Bookings/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T061
+- Estimated effort: 4h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`)
+- Scope category: room state transition, business state
+- Shared contract and sync-back: PLAN §18.3; integration contract không đổi
+
+### T063 — Đợt C3 — API, DTO, Room Board query
+- Intent reference: `REQ-144`, `REQ-149`, `REQ-152`, `REQ-156`, `REQ-164`; AC-101
+- Input and expected outcome: `POST /api/simulation/housekeeping-step`, `POST /api/simulation/complete-maintenance`; `housekeepingStep` trong response phòng
+- Layer and file boundary: `Interface/Controllers/SimulationController.cs`, `Interface/Contracts/`, `UseCase/Rooms/RoomBoardQuery.cs`, `tests/BookingSimulator.Api.Tests/Rooms/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T062
+- Estimated effort: 3h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`)
+- Scope category: public API contract (thêm field/endpoint)
+- Shared contract and sync-back: T064 frontend đồng bộ contract
+
+### T064 — Đợt C4 — frontend popup hoàn thành bảo trì, điều khiển mô phỏng vệ sinh, dòng phụ
+- Intent reference: `REQ-164`, `REQ-165`; AC-096..AC-101, AC-108
+- Input and expected outcome: Thay ô tick `maintenanceResolved` bằng popup hai radio không chọn sẵn; điều khiển mô phỏng bước vệ sinh cho phòng `MAINTENANCE`; dòng phụ trên Room Board; giữ mọi thao tác mô phỏng v3; gọi API mới
+- Layer and file boundary: `web/src/lib/labels.ts`, `web/src/lib/api-client.ts`, `web/src/pages/RoomBoardPage.tsx`, `web/src/pages/IntegrationDataPage.tsx`, `web/src/pages/IntegrationDataPage.test.ts`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T063
+- Estimated effort: 4h
+- Profile binding and exact verification command: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` (tại `D:\FULearning\Booking\web`)
+- Scope category: UI contract
+- Shared contract and sync-back: PLAN §18.3
+
+### T065 — Đợt C5 — diễn tập migration trên DB cô lập và E2E kịch bản A/B/C/D (Human Migration Gate)
+- Intent reference: `REQ-144`..`REQ-165`; AC-096..AC-108
+- Input and expected outcome: Backup `COPY_ONLY`+`CHECKSUM`+`RESTORE VERIFYONLY`; khôi phục DB cô lập, áp migration, so sánh trước/sau; E2E `web/e2e/housekeeping-maintenance.spec.ts` chạy kịch bản A, B, C, D, kiểm tra không đạt; **dừng, trình evidence, chờ Human duyệt áp lên `BookingSimulatorDB`**
+- Layer and file boundary: `web/e2e/housekeeping-maintenance.spec.ts`, `tests/BookingSimulator.Api.Tests/Persistence/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human Migration Gate
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T064
+- Estimated effort: 4h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`); `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` (tại `D:\FULearning\Booking\web`); `npm run test:e2e` (tại `D:\FULearning\Booking\web`)
+- Scope category: persistence schema, business-data migration
+- Shared contract and sync-back: Human Migration Gate C
+
+### T066 — Đợt C6 — áp migration thật sau Gate, Human Checkpoint C
+- Intent reference: `REQ-144`..`REQ-165`; AC-096..AC-108
+- Input and expected outcome: Chỉ chạy khi Human duyệt T065: backup mới, áp migration lên `BookingSimulatorDB`, kiểm chứng, khởi động app cho Human kiểm tra
+- Layer and file boundary: — (vận hành; không sửa source)
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human nghiệm thu AC-096..AC-108
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T065 APPROVED
+- Estimated effort: 2h
+- Profile binding and exact verification command: chín command của profile + `dotnet-ef database update`
+- Scope category: business-data migration trên DB thật
+- Shared contract and sync-back: Human Checkpoint C; rollback bằng restore backup
+
+### T067 — Đợt D1 — Domain/Infra `GuestRequest`, reset, migration (chưa áp)
+- Intent reference: `REQ-168`, `REQ-174`, `REQ-175`, `REQ-179`; AC-115, AC-116
+- Input and expected outcome: Entity, enum, repository, EF config, DbSet, migration bảng mới (chưa áp); Reset xóa `GuestRequest` và preview có số bản ghi
+- Layer and file boundary: `Domain/Entities/GuestRequest.cs`, `Domain/Enums/GuestRequestType.cs`, `Domain/Enums/GuestRequestStatus.cs`, `UseCase/Ports/`, `Infra/Persistence/`, `UseCase/Simulation/ResetSimulationHandler.cs`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T066 (Human duyệt đợt C)
+- Estimated effort: 4h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`)
+- Scope category: persistence schema (1 bảng), business state
+- Shared contract and sync-back: PLAN §18.4; SPEC §5.8
+
+### T068 — Đợt D2 — use case và API yêu cầu hỗ trợ
+- Intent reference: `REQ-169`..`REQ-177`, `REQ-180`, `REQ-181`; AC-109..AC-114, AC-117
+- Input and expected outcome: Create/UpdateStatus/Query handler; sáu route nội bộ theo PLAN §18.4; mã lỗi `GUEST_REQUEST_NOT_FOUND`, `GUEST_REQUEST_STATE_INVALID`; chỉ ghi ở `STANDALONE`; không đổi `Room`/`Booking`, không `BookingEvent`
+- Layer and file boundary: `UseCase/GuestRequests/`, `Interface/Controllers/GuestRequestsController.cs`, `Interface/Contracts/GuestRequestContracts.cs`, `Shared/Errors/`, `tests/BookingSimulator.Api.Tests/GuestRequests/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T067
+- Estimated effort: 4h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`)
+- Scope category: public API contract, business state
+- Shared contract and sync-back: PLAN §18.4
+
+### T069 — Đợt D3 — frontend yêu cầu hỗ trợ (drawer và Modal "Lịch sử yêu cầu")
+- Intent reference: `REQ-177`, `REQ-178`; AC-109..AC-115
+- Input and expected outcome: `GuestRequestPanel` trong `BookingDetailDrawer`; nút "Lịch sử yêu cầu" trên `RoomTile` mở `Modal` chỉ đọc; không sidebar/route mới
+- Layer and file boundary: `web/src/components/GuestRequestPanel.tsx`, `web/src/components/GuestRequestHistoryModal.tsx`, `web/src/components/BookingDetailDrawer.tsx`, `web/src/pages/RoomBoardPage.tsx`, `web/src/lib/api-client.ts`, `web/src/lib/labels.ts`, `web/src/components/SettingsPanel.tsx`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required (post-code review)
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T068
+- Estimated effort: 4h
+- Profile binding and exact verification command: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` (tại `D:\FULearning\Booking\web`)
+- Scope category: UI contract
+- Shared contract and sync-back: PLAN §18.0, §18.4
+
+### T070 — Đợt D4 — diễn tập migration DB cô lập và E2E yêu cầu hỗ trợ (Human Migration Gate)
+- Intent reference: `REQ-168`..`REQ-181`; AC-109..AC-117
+- Input and expected outcome: Backup + khôi phục DB cô lập + áp migration; E2E `web/e2e/guest-requests.spec.ts` (tạo, xử lý, chuyển phòng rồi xem theo booking và phòng, Reset); dừng chờ Human duyệt áp DB thật
+- Layer and file boundary: `web/e2e/guest-requests.spec.ts`, `tests/BookingSimulator.Api.Tests/Persistence/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human Migration Gate
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T069
+- Estimated effort: 4h
+- Profile binding and exact verification command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo` (tại `D:\FULearning\Booking`); `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` (tại `D:\FULearning\Booking\web`); `npm run test:e2e` (tại `D:\FULearning\Booking\web`)
+- Scope category: persistence schema, business-data migration
+- Shared contract and sync-back: Human Migration Gate D
+
+### T071 — Đợt D5 — áp migration thật, chín command, trace, tài liệu, post-code review, Human Checkpoint D
+- Intent reference: `REQ-144`..`REQ-181`; AC-092..AC-117
+- Input and expected outcome: Chỉ chạy khi Human duyệt T070; chín command của profile; `/sdd-trace` REQ-144..181; cập nhật `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`; BL-01, BL-02 ghi `BLOCKED`
+- Layer and file boundary: `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`, `.sdd/README.md`, `.sdd/reviews/`
+- Owner and dependencies: Agent (direct)
+- Sizing signal: within-guideline
+- Human checkpoint: required — Human nghiệm thu AC-109..AC-116
+- High-risk review route: N/A
+- Post-code review: required
+- Execution readiness: single-owned; direct
+- blockedBy: T070 APPROVED
+- Estimated effort: 3h
+- Profile binding and exact verification command: chín command của profile
+- Scope category: business-data migration, documentation
+- Shared contract and sync-back: `/sdd-trace`, `/sdd-sync`
+
+## Nhóm 11 — Tích hợp HotelOps (SPEC 3.5.0 / PLAN §19)
+
+Owner: Agent (direct). Phạm vi file theo PLAN §19. Command: `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo`; tại `web/`: `npm run typecheck`, `lint`, `test`, `build`, `test:e2e` (DB cô lập). Sync-back: `/sdd-trace`, `/sdd-sync`. Post-code review: required. `[x]` chỉ khi có kết quả chạy.
+
+| Task | Nội dung | REQ / AC | Phụ thuộc | Checkpoint | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| T074 | Đồng bộ Master Data, trạng thái theo ID; polling; xác thực và ca lễ tân | REQ-185..188, 194 / AC-121, 122 | — | — | `[x]` E1, E2, E5 |
+| T075 | Giữ phòng, hủy, check-in, walk-in, check-out, chuyển phòng; nhật ký thao tác | REQ-189..192, 195, 196, 199 / AC-123..127, 129, 134 | T074 | — | `[x]` E1, E2, E7 (AC-125, 126, 134 chỉ bằng gateway giả) |
+| T076 | API và giao diện Integration Data, giá mô phỏng | REQ-193, 197 / AC-130, 131 | T075 | — | `[x]` E1, E2, E3 |
+| T077 | Migration additive, guard khởi động, backup và diễn tập trên bản sao | REQ-198 / AC-132 | T075 | Human Migration Gate | `[x]` E4, E8; Human duyệt có điều kiện 2026-12-07 |
+| T078 | Kiểm thử hai chiều trên DB cô lập và regression Standalone | AC-121..129, 133 | T076, T077 | — | `[ ]` đã chạy E1, E2, E5, E7; AC-133 (yêu cầu hỗ trợ khách) `BLOCKED` |
+| T079 | Áp migration thật, kết nối HotelOps dev | — | T078 | Human cho phép (migration và ghi dữ liệu) | `[x]` E8, E10, E11 |
+| T080 | Mặc định `INTEGRATED` khi đã cấu hình, thông báo đúng kết quả, bỏ màn hình Integration Data, tên chi nhánh/tầng/loại phòng đã đồng bộ, script nhập tài khoản | REQ-075..080, 193, 200, 201 / AC-135..137 | T076 | — | `[x]` E9 (AC-135, 136 chỉ bằng test; chưa chạy với HotelOps dev) |
+| T081 | HotelOps: xác thực API Key, API `/api/v2/pms`, ghi nguồn PMS | REQ-202 / AC-139, AC-140 | T080 | — | `[x]` E10 |
+| T082 | Simulator: dùng API Key, bỏ tài khoản và ca; script cấu hình một lần | REQ-063, 187..189, 200, 202 / AC-124, AC-135 | T081 | — | `[x]` E10 |
+| T083 | Kiểm thử cặp database cô lập và bật trên máy dev | AC-138..AC-141 | T082 | — | `[x]` E10 |
+
+Bằng chứng (2026-12-07):
+
+- **E1 — hai chiều thật**, Simulator ↔ bản sao HotelOps cô lập: đạt đồng bộ 96 phòng theo ID (giữ 10 phòng cũ), giữ/hủy/check-in/walk-in/check-out/chuyển phòng, gửi lặp không tạo trùng, đổi trạng thái trực tiếp trên HotelOps, thiếu ca lễ tân, HotelOps tắt rồi bật lại, chặn trả phòng của lần ở đã kết thúc; không có mật khẩu/token trong response, log, database, diff. Đợt này chưa kiểm dọn phòng, nghiệm thu, bảo trì (bổ sung ở E5); yêu cầu hỗ trợ khách `BLOCKED` (AC-133).
+- **E2 — regression:** `dotnet test` 260 đạt, 0 lỗi, 1 skip; typecheck, lint (còn warning), Vitest 61/61, build đạt; Playwright `STANDALONE` 13/13 trên DB cô lập; `HotelOps.Compact.Tests` 372 đạt, 0 lỗi, 116 skip (cần DB riêng, không tính đạt).
+- **E3 — giao diện `INTEGRATED`:** Agent mở Integration Data và Room Board trên trình duyệt, 0 lỗi console; chưa có Human nghiệm thu, chưa có test tự động riêng cho panel kết nối.
+- **E4 — diễn tập migration:** backup database thật, áp `HotelOpsIntegration` trên bản sao, checksum dữ liệu không đổi; database thật vẫn 4 migration.
+- **E5 — dọn phòng, nghiệm thu, bảo trì** trên bản sao cô lập: dọn → nghiệm thu không đạt → làm lại → đạt (`DIRTY` → `CLEANING` → `INSPECTION` → `DIRTY` → `READY`); báo hỏng an toàn → sửa → nghiệm thu không đạt → sửa lại → đạt: Simulator giữ `MAINTENANCE`, từ chối walk-in (409 `ROOM_BLOCKED`), chỉ về `READY` khi Operations Manager mở khóa. Cập nhật qua polling không bấm đồng bộ: 3,1 s và 5,2 s. Sửa lỗi phát hiện khi kiểm: gateway đăng nhập lại mỗi lần thử lại gây 429; sau sửa `dotnet test` 261 đạt, 0 lỗi, 1 skip.
+- **E6 — giao diện HotelOps** (`VITE_PMS_INTEGRATED=true`, mặc định tắt): ẩn giữ, hủy giữ, check-in, check-out, chuyển phòng; backend HotelOps không đổi. Test trình duyệt với API giả đạt; typecheck đạt. `compact-reception-rooms.mjs` lỗi sẵn từ trước (lỗi y hệt trên HEAD sạch).
+- **E7 — đóng booking đã trả trên HotelOps, giờ UTC+7, regression:** `dotnet build` 0 warning; `dotnet test` 266 đạt, 0 lỗi, 1 skip; typecheck đạt, lint chỉ còn warning, Vitest 62/62, build đạt; Playwright `STANDALONE` 13/13 trên DB cô lập (đã xóa DB sau khi chạy).
+- **E8 — migration thật:** diễn tập lại trên bản sao (áp → `Down` → áp: dữ liệu không đổi, schema sau `Down` trùng schema cũ). `BookingSimulatorDB`: backup COPY_ONLY/CHECKSUM `BookingSimulatorDB-pre-hotelops-20261207-172356.bak`, `RESTORE VERIFYONLY` đạt; áp `HotelOpsIntegration`; số dòng và SHA-256 của 6 bảng cũ không đổi; CHECKDB, CHECKCONSTRAINTS sạch. Booking chạy `STANDALONE` sau migration.
+- **E9 — theo REVISE nghiệm thu (SPEC 3.5.0):** `dotnet build` 0 warning; `dotnet test` 271 đạt, 0 lỗi, 1 skip; typecheck đạt, lint chỉ còn warning, Vitest 69/69, build đạt; Playwright `STANDALONE` 13/13 trên DB cô lập. Đã backup `BookingSimulatorDB-pre-catalog-sync-20261207-175257.bak` (đã kiểm tra) trước lần đồng bộ danh mục đầu tiên. Chưa đồng bộ danh mục dev vì chưa có tài khoản.
+
+**E10 (2026-12-07, SPEC 4.0.0).** Lệnh T081: `dotnet test HotelOps.slnx` — 381 đạt, 116 bỏ qua (cần database riêng), 0 lỗi. Lệnh T082: `dotnet test BookingSimulator.slnx` — 273 đạt, 1 bỏ qua; `npm run typecheck`, `lint` (chỉ cảnh báo có sẵn), `test` (69 đạt), `build`, `test:e2e` (13/13, database test cô lập). T083 trên bản sao: 2 chi nhánh 96 phòng; tắt mọi ca, thu hồi mọi phiên vẫn đặt/hủy/nhận/chuyển/trả/walk-in khớp; khóa sai bị 401, khóa đúng không gọi được API khác; mất kết nối trả 502 và tự phục hồi; dọn, nghiệm thu, bảo trì tự đồng bộ. Fixture trên bản sao có chỉnh bằng SQL (tạm tắt trigger ca và phạm vi tầng rồi bật lại, dời ca một nhân viên buồng phòng, đóng một phiếu sửa tạo nhầm). Máy dev: backup `BookingSimulatorDB`, chạy script cấu hình, `INTEGRATED`, 96/96 phòng ánh xạ; số phòng, sự kiện, audit và tài khoản của HotelOps dev không đổi.
+
+**E11 (2026-12-07, Human cho phép ghi HotelOps dev).** Backup và `RESTORE VERIFYONLY` cả hai database; chạy `scripts/start-integrated.ps1 -Restart`. Chi nhánh Bùi Viện: walk-in 806, chuyển 806 sang 805, trả 805 từ web Simulator; sau mỗi bước web Simulator, web HotelOps (Human tự đăng nhập lễ tân) và hai database khớp, web HotelOps tự cập nhật không tải lại. Năm bản ghi audit PMS không có người thực hiện; `room_events` không đổi. Hai phòng giữ trạng thái chờ dọn để nghiệm thu vệ sinh.
+
 ## Dependencies tóm tắt
 
 ```
@@ -706,6 +1018,9 @@ T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009
      → T032 → T033 → T034 → T035 → T036 → T037 [Human Migration Gate]   (SPEC 3.0.1, backend)
      → T034/T035 → T038 → T039 → T040 → T041                              (SPEC 3.0.1, frontend)
      → {T037 APPROVED, T041} → T042 [áp migration thật, chín command, Human Final Review]
+     → T057 → T058[CP-A] → T059 → T060[CP-B]                               (SPEC 3.1.0, A, B)
+     → T061 → T062 → T063 → T064 → T065[Gate C] → T066[CP-C]                (đợt C)
+     → T067 → T068 → T069 → T070[Gate D] → T071[CP-D]                       (đợt D)
 ```
 
 Backend T032..T036 chạy tuần tự (cùng `Fakes/TestWorld.cs`, cùng contract); frontend T038 chỉ bắt đầu sau contract T034/T035 ổn định. T038..T041 không cần Gate vì chỉ dùng DB cô lập; chỉ T042 chạm `BookingSimulatorDB`.
@@ -731,32 +1046,31 @@ T026, T027, T028 không ghi cùng file (move/outbound; guard/cancel/board; simul
 
 ## Change Impact Record
 
-- Changed intent, requirement, architecture, or task assumption: thêm Nhóm 9 (T032..T042) thực thi PLAN v3.0.0 §17 cho SPEC v3.0.1 — thông tin khách, kênh và mã OTA, người lớn/trẻ em, giờ dự kiến, tài chính mô phỏng (đơn giá cấu hình, tổng dự kiến, cọc), giấy tờ bắt buộc cho Walk-in và mọi đường nhận phòng (kèm bổ sung điện thoại còn thiếu cho booking cũ, HD-06), truy vấn phòng khả dụng, popup Reservation/Walk-in dùng chung, chi tiết booking, migration `BookingInformation`. T001..T031 giữ `DONE`, không thực thi lại. Test viết trong từng task; T036 là test hồi quy chéo, không đổi hành vi.
-- Feature Lock boundary affected: locked scope SPEC v3.0.x §12; không thêm deferred scope, không màn hình, package, bảng, Login/Logout hay thanh toán; 8 trạng thái phòng, 4 nhánh Room Move, schema `1.1` không đổi.
-- Material state-change classification: persistence schema (T033), business-data migration trên database thật (T042, sau Human Migration Gate T037 và backup), booking state transition (T034), public API contract breaking có chủ ý (T034, T035, T038), personal data (T032, T034, T036, T039..T041), business-data mutation chỉ trên DB cô lập (T041).
-- Downstream artifacts invalidated: code và test của PLAN §17.1/§17.2; E2E `room-turnover-loop.spec.ts`; `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`; evidence T031 không còn đại diện cho bản v3.0.x.
-- Required trace, test, and sync actions: exact command theo từng task; chín command ở T042; `/sdd-trace --feature=booking-simulator` cho REQ-117..REQ-143; `/sdd-sync` khi HotelOps phản hồi schema `1.1`.
-- Review follow-up: Human Final Review `TASKS.md` v3.0.0, rồi `/add-execute --feature=booking-simulator --task=T032`; Human Migration Gate ở T037; post-code review sau T042.
-- Cập nhật sau T042 (2026-12-06): đã thực hiện `/sdd-trace` REQ-117..143 (27/27 COVERED, 0 orphan; TRACE-T1 ghi nhận), chín command EXIT 0, migration thật đã áp sau backup, `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md` đồng bộ SPEC 3.0.1. Chỉ đổi thêm comment `@ears` và `web/playwright.config.ts` (`workers: 1`); không đổi SPEC, PLAN, logic nghiệp vụ hay contract. `/sdd-sync`: chưa cần (schema outbound `1.1` không đổi; HotelOps thật chưa phản hồi). Review còn lại: Human Final Review `.sdd/reviews/post-code-booking-simulator-261206-t042.md`.
+- Changed intent, requirement, architecture, or task assumption: thêm Nhóm 10 (T057..T071) thực thi PLAN v3.1.0 §18 cho SPEC v3.1.0, bốn đợt A/B/C/D, mỗi đợt có Human Checkpoint; Nhóm 1..9 giữ nguyên.
+- Feature Lock boundary affected: locked scope SPEC v3.1.0 §12; BL-01, BL-02 `BLOCKED`.
+- Material state-change classification: persistence schema (T061, T067), business-data migration (T066, T071 sau Gate T065, T070), room state transition, public API contract, UI contract.
+- Downstream artifacts invalidated: code/test theo PLAN §18; E2E; `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`.
+- Required trace, test, and sync actions: exact command theo từng task; `/sdd-trace` REQ-144..181 ở T071; `/sdd-sync` sau mỗi đợt.
+- Review follow-up: Human cho phép `/add-execute` đợt A (T057..T058) liên tục sau khi PLAN APPROVED; mỗi Human Checkpoint và Gate vẫn bắt buộc.
 
 ## AI Agent Recommendation
 
-- **Status:** PENDING HUMAN REVIEW
-- **Scope:** `TASKS.md` v3.0.0 — thêm Nhóm 9 (T032..T042), cập nhật header, dependency, risk. T001..T031, Execution Record và Progress Log cũ giữ nguyên.
-- **Recommendation:** Phê duyệt và cấp Follow-up `/add-execute --feature=booking-simulator --task=T032` (các task tiếp theo theo thứ tự dependency; T037 và T042 có checkpoint Human).
-- **Evidence:** SPEC v3.0.1 `APPROVED & LOCKED` (v3.0.0 2026-12-06T10:30:00+07:00; patch HD-06); PLAN v3.0.0 `APPROVED` (2026-12-06T10:32:01+07:00, Q10–Q13); mọi file trong boundary lấy từ PLAN §17.1/§17.2; exact command lấy từ Architecture Profile; cấu trúc `tests/` và `web/` đã được liệt kê từ repo.
-- **Risks and assumptions:** (a) API 5220 đang chạy trên `BookingSimulatorDB` phải được dừng trước T032 (Agent sở hữu tiến trình); (b) không chạy app/E2E trên DB thật trước T042; (c) patch SPEC 3.0.1 (HD-06) do Agent ghi theo ghi chú Human lúc duyệt PLAN — Human xác nhận khi duyệt TASKS; (d) timestamp migration do `dotnet-ef` sinh; (e) AC `[IN]` BLOCKED; (f) boundary `Fakes/` chỉ chỉnh tối thiểu và ghi Progress Log.
-- **Alternatives considered:** (1) gộp T034 và T035 — không chọn, vượt sizing ~4h; (2) áp migration ngay sau T033 — không chọn, cần Human Migration Gate; (3) E2E chạy trên DB thật ở T041 — không chọn, vi phạm ràng buộc và thay đổi dữ liệu thật; (4) task test riêng cuối — không chọn, test phải đi cùng thay đổi (chỉ T036 là hồi quy chéo).
-- **Required human decision:** Phê duyệt `TASKS.md` v3.0.0 (T032..T042), xác nhận HD-06, và ghi nhận T037/T042 là checkpoint Human.
+- **Status:** PENDING HUMAN REVIEW (Human cho phép thực thi đợt A không cần duyệt TASKS riêng; không áp dụng cho đợt B..D)
+- **Scope:** `TASKS.md` v3.1.0 — Nhóm 10 (T057..T071).
+- **Recommendation:** Phê duyệt T057..T071; thực thi đợt A ngay, dừng ở T058 chờ Human.
+- **Evidence:** SPEC v3.1.0 APPROVED & LOCKED; PLAN v3.1.0 APPROVED; boundary lấy từ PLAN §18.
+- **Risks and assumptions:** migration C/D chỉ áp sau Gate; T058 chạy E2E trên DB cô lập.
+- **Alternatives considered:** gộp C thành một task — không chọn, vượt sizing ~4h.
+- **Required human decision:** Duyệt TASKS v3.1.0 trước khi bắt đầu đợt B.
 
 ## Human Final Review
 
-- Status: APPROVED
-- Decision: Approve TASKS v3.0.0 T032-T042; confirm HD-06 (SPEC 3.0.1); T037 and T042 are Human checkpoints
-- Reviewer: tranc (Project Owner)
-- Reviewed at: 2026-12-06T10:36:13+07:00
-- Follow-up: /add-execute --feature=booking-simulator --task=T032
-- Lịch sử: v2.0.0 APPROVED bởi tranc (Project Owner); bản duyệt đó không áp dụng cho v3.0.0.
+- Status: PENDING
+- Decision: —
+- Reviewer: —
+- Reviewed at: —
+- Follow-up: —
+- Ghi chú: 2026-12-06 Human (tranc) cho phép `/add-execute` đợt A (T057..T058) mà không cần dừng duyệt TASKS riêng; duyệt chính thức cho đợt B..D vẫn cần trước khi bắt đầu.
 
 ## Current Handoff State
 
@@ -895,9 +1209,50 @@ T026, T027, T028 không ghi cùng file (move/outbound; guard/cancel/board; simul
 - Lịch sử: v1.1.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T02:12:51+07:00 (follow-up `/add-execute --feature=booking-simulator --task=T021..T024`); v1.0.0 APPROVED lúc 2026-12-06T00:05:18+07:00. Các bản duyệt đó không áp dụng cho v2.0.0.
 
 
+## Execution Record — E-booking-simulator-T059-A1 (2026-12-06)
+
+- Mode: `solo` / `direct`; Human nghiệm thu đợt A (T058 `[x]`, AC-092, AC-093) và cho phép chạy T059 liên tục; Runtime enforcement: UNVERIFIED.
+- Changed boundary: `web/src/components/BookingDetailDrawer.tsx` (checkbox "Khách cảm thấy phòng không sạch" tự chọn `USED`, vẫn đổi được; `composeMoveReason` tạo `<lý do>` hoặc `<lý do>: <ghi chú>`; `moveFormError` kiểm tra tổng ≤ 500 và `MAINTENANCE_REQUIRED` vẫn cần ghi chú riêng), `web/src/components/BookingDetailDrawer.test.ts`, `web/e2e/room-turnover-loop.spec.ts`. Không đổi API, DB, backend, logic Room Move v3.
+- Kết quả: `npm run typecheck` PASS; `lint` PASS (0 error); `npm run test` PASS 61/61; `build` PASS; `npm run test:e2e` PASS 8/8 trên API 5230 + DB cô lập (đã DROP, API 5230 đã dừng; `BookingSimulatorDB` không bị chạm). Backend test không chạy (backend không đổi).
+- Trạng thái: T059 `[x]`; T060 (Human Checkpoint B: nghiệm thu AC-094, AC-095 tại http://127.0.0.1:5173) `[/]` PENDING. Đợt C chưa bắt đầu.
+
+## Execution Record — E-booking-simulator-T057-A1 (2026-12-06)
+
+- Mode: `solo` / `direct`; selection: T057; Human cho phép chạy liên tục (không duyệt TASKS riêng). Runtime enforcement: UNVERIFIED.
+- Changed boundary: `web/src/lib/labels.ts` (DIRTY→"Cần dọn dẹp", USED→"Cần vệ sinh lại"), `web/src/pages/RoomBoardPage.tsx` (bỏ badge "Đón khách được"/"Chưa đón khách", bỏ bộ đếm "Sẵn sàng đón khách" vì trùng số đếm READY; giữ "Phòng trống", giữ badge "Khóa"; sửa câu "Bẩn"), `web/src/components/BookingDetailDrawer.tsx` (câu "Bẩn"), `web/e2e/room-turnover-loop.spec.ts` (assert nhãn mới). Backend, `RoomBoardQuery.cs`, `isReadyForGuest`/`readyForGuest` trong API giữ nguyên.
+- Kết quả lệnh (`web/`): `npm run typecheck` PASS; `npm run lint` PASS (0 error, chỉ warning có sẵn); `npm run build` PASS; `npm run test` **FAIL** (8/8 file, lỗi hạ tầng Vitest 5.1.2: `Cannot read properties of undefined (reading 'config')` với pool mặc định, kể cả test rỗng và khi chưa có thay đổi; dependency đã khôi phục bằng `npm ci` theo lockfile); chẩn đoán `npx vitest run --pool=vmThreads` 58/58 PASS (không phải exact command, không tính PASS cho `npm run test`); `npm run test:e2e` **chưa chạy** (SKIPPED, thuộc T058).
+- Residual blocker: pool mặc định của Vitest lỗi trên môi trường này (Node 24.18.0, Windows); cần Human chọn xử lý (ví dụ đặt `test.pool: 'vmThreads'` trong `web/vite.config.ts` — thay đổi config chưa được duyệt).
+- Vận hành: đã dừng dev server cũ (PID 2212, 25084) và backend cũ (PID 22272) của Booking Simulator, chạy `npm run dev` tại gốc; frontend 5173 và backend 5220 hoạt động. Không đổi DB, không sửa HotelOps2, không commit/push.
+- Trạng thái: T057 `[/]` — code xong, chờ `npm run test` khắc phục và Human nghiệm thu AC-092, AC-093 (T058).
+
+### Cập nhật A1 (19:40)
+- Cấu hình: thêm `test.pool: 'vmThreads'` vào `web/vite.config.ts` (Human duyệt; không đổi Node/dependency). `npm run test` (lệnh chuẩn) PASS 8 file / 58 test.
+- E2E: `npm run test:e2e` PASS 8/8 trên API cổng 5230 + DB cô lập mới `BookingSimulatorDB_Test_e2e<hhmmss>` (preview 4173 proxy 5230, `E2E_ISOLATED_DB` đặt); không dùng `BookingSimulatorDB`. Sau chạy: dừng API 5230, preview 4173 tự đóng, DB cô lập đã DROP.
+- Toàn bộ lệnh T057 (typecheck, lint, test, build) PASS; E2E PASS. T057 `[x]`.
+- T058: phần tự động `[x]`; Human Checkpoint A (nghiệm thu AC-092, AC-093 trên http://127.0.0.1:5173) **PENDING** — T058 giữ `[/]` đến khi Human duyệt. Đợt B chưa bắt đầu.
+
 ## Execution Record — rollback v4 → v3 (2026-12-06)
 
 - Phạm vi hiện hành: **T001–T042** (SPEC 3.0.1 `APPROVED & LOCKED`, PLAN 3.0.0, TASKS 3.0.0). Nội dung các phiên bản trên không bị viết lại; được khôi phục byte-exact từ `history/`.
 - T043–T056 thuộc đợt triển khai **v4 (SPEC 4.0.1 / PLAN 4.0.1 / TASKS 4.0.0) đã rollback**: đã triển khai kỹ thuật, chưa đạt Human Final Review, không phải chức năng đang hoạt động. Hồ sơ lưu tại `.sdd/features/booking-simulator/archive-v4-rolled-back/`, `.sdd/reviews/archive-v4-rolled-back/`, `plans/reports/archive-v4-rolled-back/`.
 - Quyết định rollback do Human (tranc, Project Owner) xác nhận ngày 2026-12-06. Báo cáo: `plans/reports/rollback-v4-to-v3-261206-1830.md`.
 - Không có task mới; không áp migration; không commit/push.
+## Execution Record — E-booking-simulator-T059-A2 (2026-12-07)
+
+- Yêu cầu Human: (1) chuyển ngăn chi tiết booking bên cạnh thành trang riêng; (2) tình trạng phòng nguồn khi chuyển phòng gồm 4 lựa chọn.
+- Thay đổi (chỉ frontend, không đổi API/DB): trang `/bookings/:bookingCode` (`BookingDetailPage.tsx`; `?action=move` mở thẳng form chuyển phòng; link cũ `/bookings?booking=CODE` chuyển hướng); 4 lựa chọn: Khách chưa sử dụng phòng (UNUSED_CONFIRMED), Khách đã sử dụng phòng (USED → Cần dọn dẹp, mặc định), Khách thấy phòng không sạch (USED → Cần dọn dẹp, ghi lý do "Khách thấy phòng không sạch[: ghi chú]"), Phòng cần bảo trì (MAINTENANCE_REQUIRED → bảo trì, bắt buộc mô tả).
+- Kiểm chứng: typecheck, lint (0 error), test 8 file / 61 test, build PASS; E2E 8/8 PASS trên DB cô lập (đã DROP, `BookingSimulatorDB` không bị đụng).
+- Ghi chú đồng bộ: REQ-166/167, AC-094/095 của SPEC 3.1.0 (checkbox + mặc định) bị thiết kế 4 lựa chọn thay thế — cần `/sdd-update` đồng bộ SPEC/PLAN. T060 chờ Human nghiệm thu; chưa bắt đầu đợt C/D.
+
+## Execution Record — E-booking-simulator-T059-A3 (2026-12-07)
+
+- Đồng bộ TASKS với SPEC v3.2.0 `APPROVED & LOCKED` và PLAN v3.2.0 `APPROVED` (REQ-166, REQ-167, REQ-182..REQ-184; AC-094, AC-095, AC-118..AC-120). Không task mới; không đổi API/DB.
+- Test mới (`web/e2e/booking-information.spec.ts`): AC-119 — bố cục 2 cột ở 1440px và 1024px, 1 cột (thông tin → thao tác → lịch sử) ở 390px, không cuộn ngang; AC-120 — thu gọn thanh bên, giữ trạng thái sau khi tải lại, mở rộng lại.
+- Kiểm chứng: typecheck PASS; lint 0 error; test 8 file / 61 test PASS; build PASS; E2E 12/12 PASS trên DB cô lập (đã DROP; `BookingSimulatorDB` không bị đụng).
+- T060 vẫn `[/]` chờ Human nghiệm thu đợt B; chưa bắt đầu đợt C/D.
+
+## Execution Record — E-booking-simulator-T060 (2026-12-07)
+
+- T060 `[x]`: Human (tranc, Project Owner) APPROVED đợt B sau khi nghiệm thu giao diện.
+- Post-code review: `.sdd/reviews/post-code-booking-simulator-261207-wave-b.md` `APPROVED`. AC `[IN]` giữ BLOCKED.
+- Đợt C/D (T061 trở đi) chưa triển khai; trạng thái giữ nguyên.

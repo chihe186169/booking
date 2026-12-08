@@ -1,5 +1,11 @@
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react'
-import type { Toast } from '../lib/app-context'
+
+export interface Toast {
+  id: number
+  tone: 'success' | 'error' | 'info'
+  title: string
+  detail?: string
+}
 
 const ICON = {
   success: <CircleCheck className="size-4 text-success" aria-hidden />,

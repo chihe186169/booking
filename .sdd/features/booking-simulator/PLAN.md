@@ -1,12 +1,57 @@
 # PLAN — Booking Simulator
 
+## v5.0.0 — Bỏ trang Booking và database (2026-12-07)
+
+Status: `APPROVED`. Spec nguồn: `SPEC.md` v5.3.0. Architecture Profile: v2.0.0. Các phần từ "v4.0.0 (lịch sử)" trở xuống bị thay thế.
+
+Luồng dữ liệu: `web` → `RoomsController` → `RoomBoardQuery` / `RoomActionHandler` → port `IHotelOpsGateway` → `HotelOpsGateway` → HotelOps `/api/v2/pms`. Không có persistence, poller hay trạng thái trong bộ nhớ.
+
+| REQ | Component | Task | Kiểm chứng |
+| :--- | :--- | :--- | :--- |
+| 203 | `RoomBoardQuery`, `HotelOpsGateway.ReadSnapshotAsync`, `App.tsx` | T080, T081 | `RoomUseCaseTests` |
+| 204 | `HotelOpsGateway.MapStatus`, `labels.ts`, `rooms.ts`, `RoomBoardPage` | T085, T086 | `HotelOpsGatewayTests`, `RoomBoardPage.test.tsx` |
+| 205 | `RoomBoardQuery.ActionsFor`, `RoomBoardPage` | T080, T081 | `RoomUseCaseTests`, `RoomBoardPage.test.tsx` |
+| 206, 207 | `RoomsController`, `RoomActionHandler`, `HotelOpsGateway.SendAsync`, `RoomBoardPage` | T080, T081 | `RoomUseCaseTests`, `RoomBoardPage.test.tsx` |
+| 208 | `HotelOpsGateway`, cấu hình `HttpClient` trong `Program.cs` | T080, T088 | `HotelOpsGatewayTests` (khóa), `RunningApiTests` (TLS, chuyển hướng) |
+| 209 | `RoomBoardQuery`, `RoomBoardPage` | T080, T081 | `RoomUseCaseTests`, `RoomBoardPage.test.tsx` |
+| 210 | `RoomsController`, cấu hình JSON và lỗi model trong `Program.cs` | T089 | `RunningApiTests` |
+
+Ghi nhận quy trình: T080..T086 được thực thi theo quyết định phạm vi của Human trước khi Plan này và Architecture Profile v2.0.0 được duyệt, và không có Action Record riêng. Không tạo bù hay sửa lịch sử.
+
+Command: mục 7 của Architecture Profile.
+Rủi ro: lệnh không rõ kết quả không còn được theo dõi (người vận hành làm mới để kiểm tra); chuyển phòng không còn trên web nào khi HotelOps ở chế độ tích hợp.
+
+Rollback: khôi phục source từ commit `a4aa3c9`. Database không bị đụng tới nên không cần khôi phục dữ liệu.
+
+## AI Agent Recommendation (v5)
+
+- Status: PENDING HUMAN REVIEW
+- Scope: PLAN v5 theo SPEC 5.3.0
+- Recommendation: duyệt.
+- Evidence: bảng REQ ở trên và phần Trace của `lint-audit-trace-booking-simulator-261208.md`
+- Risks and assumptions: code được làm trước khi Plan được duyệt (ghi nhận ở trên).
+- Alternatives considered: không có.
+- Required human decision: duyệt Plan và ghi nhận sai lệch quy trình.
+
+## Human Final Review (v5)
+
+- Status: APPROVED
+- Decision: "Tôi là tranc (Project Owner), chính thức đồng ý duyệt các tài liệu và thay đổi code đã báo cáo, đồng thời cho phép commit và push cả hai repository."
+- Reviewer: tranc (Project Owner)
+- Reviewed at: 2026-12-08T00:49:16+07:00
+- Follow-up: `/git-validate --scope=commit --feature=booking-simulator`
+
+---
+
+## v4.0.0 (lịch sử)
+
 | Trường | Giá trị |
 | :--- | :--- |
 | Feature | `booking-simulator` |
 | Artifact | `PLAN.md` |
-| Version | `3.0.0` |
+| Version | `4.0.0` |
 | Status | `APPROVED` |
-| Spec nguồn | `.sdd/features/booking-simulator/SPEC.md` v3.0.1 `APPROVED & LOCKED` (v3.0.0 duyệt 2026-12-06T10:30:00+07:00; patch 3.0.1 theo HD-06) |
+| Spec nguồn | `.sdd/features/booking-simulator/SPEC.md` v3.3.0 `APPROVED & LOCKED` (v3.1.0 duyệt 2026-12-06T19:19:18+07:00; bản chụp `history/SPEC-v3.1.0-approved.md`) |
 | Architecture Profile | `.sdd/architecture-profile.md` v1.2.0 `APPROVED` (2026-12-05T23:47:10+07:00) |
 | Depth | `DETAILED` — kế thừa từ `CONTEXT.md`/`SPEC.md`, không đổi |
 | Risk posture | `elevated` — kế thừa |
@@ -608,29 +653,204 @@ Final verification: chín exact command của Architecture Profile; evidence `pl
 
 ---
 
+## 18. Delta v3.1.0 (SPEC 3.1.0 — vệ sinh/bảo trì độc lập, nhãn, lý do chuyển phòng, yêu cầu hỗ trợ khách)
+
+Delta tối thiểu trên PLAN v3.0.0, chia **bốn đợt độc lập** A → B → C → D. Mỗi đợt kết thúc bằng một **Human Checkpoint**: Project Owner tự thao tác trên localhost (backend + `web`) và duyệt trước khi bắt đầu đợt sau. Không phục hồi v4; giữ tám `Room.Status`, bố cục, quy trình và chức năng v3 ngoài delta; không đổi integration contract; không sửa HotelOps2.
+
+### 18.0 Xác minh source frontend (vị trí lịch sử yêu cầu theo phòng)
+
+Đã đọc source thật: `RoomBoardPage.tsx` **không có** panel chi tiết phòng — chỉ có `RoomTile` với nút hành động nhanh (điều hướng sang `/bookings?...`) và `ConfirmDialog`. `BookingDetailDrawer` chỉ được mở từ `BookingsPage` (`?booking=`). Vì vậy REQ-178 không thể dựa vào "panel chi tiết phòng" như SPEC AS-28 giả định. **Đề xuất nhỏ nhất:** thêm nút "Yêu cầu hỗ trợ" trên `RoomTile` mở một `Modal` hiện có (`components/Modal.tsx`) liệt kê lịch sử theo phòng (chỉ đọc + link mở booking); không thêm route, sidebar hay màn hình. Đây là cách triển khai REQ-177/REQ-178 trong phạm vi SPEC; nếu Human muốn vị trí khác thì quyết định ở Q14.
+
+### 18.1 Đợt A — Thu gọn nhãn (không DB/API)
+
+| Việc | File |
+| :--- | :--- |
+| `DIRTY` → "Cần dọn dẹp"; `USED` → "Cần vệ sinh lại"; bỏ badge "Đón khách được"/"Chưa đón khách"; READY chỉ "Sẵn sàng" (+ "Khóa" nếu block) | `web/src/lib/labels.ts`, `web/src/pages/RoomBoardPage.tsx`, `web/src/components/BookingDetailDrawer.tsx`, `web/src/components/StatusBadge.tsx` |
+| Soát bộ đếm "sẵn sàng đón khách" (`StatusCounts`) có trùng số đếm theo trạng thái không; bỏ khỏi UI nếu trùng, ghi kết quả vào evidence; giữ `isReadyForGuest`/`readyForGuest` ở backend | `RoomBoardPage.tsx` (không sửa `RoomBoardQuery.cs`) |
+| Test | `web/src/lib/labels.test.ts` cập nhật; Vitest cho badge; Playwright cập nhật `room-turnover-loop.spec.ts` nếu assert nhãn cũ |
+
+REQ-160..163; AC-092, AC-093.
+
+### 18.2 Đợt B — Lý do chuyển phòng nhanh (không DB/API)
+
+Chỉ `BookingDetailDrawer.tsx` (+ helper trong `web/src/lib/` nếu cần): ô chọn lý do nhanh "Khách cảm thấy phòng không sạch", chọn sẵn `USED` nhưng đổi được, ghép chuỗi `<lý do>` hoặc `<lý do>: <ghi chú>` ≤ 500 ký tự vào `reason` hiện có (`MOVE_REASON_MAX_LENGTH`), `MAINTENANCE_REQUIRED` vẫn cần ghi chú riêng. Backend `RoomMoveHandler` **không đổi** ở đợt này. Test: `BookingDetailDrawer.test.ts`, Playwright cho đường chuyển phòng. REQ-166, REQ-167; AC-094, AC-095.
+
+### 18.3 Đợt C — Vệ sinh và bảo trì độc lập
+
+**Backend**
+
+| Component | Thay đổi |
+| :--- | :--- |
+| `Domain/Enums/HousekeepingStep.cs` (mới) | `DIRTY`, `CLEANING`, `INSPECTION`, `CLEAN` |
+| `Domain/Entities/Room.cs` | Thêm `HousekeepingStep? HousekeepingStep`; phương thức thuần Domain: `EnterMaintenance(step)`, `ApplyHousekeepingStep(step)`, `CompleteMaintenance(recleanRequired, canBeReady)`; **rà soát từng đường đổi `Status`** để giữ bất biến REQ-145: `Reserve`, `Occupy`, `ReleaseDirty`, `ReleaseReservation`, `ReleaseAfterMove`, `ApplySimulatedStatus`, `ApplyHotelOpsStatus`, `ResetFrom` — mọi đường rời `MAINTENANCE` hoặc không vào `MAINTENANCE` đặt step null; mọi đường vào `MAINTENANCE` đặt step theo REQ-146/147/§5.9 |
+| `UseCase/Simulation/SimulateRoomStatusHandler.cs` | Đích `MAINTENANCE` lưu step theo REQ-146; thu hẹp nguồn `MAINTENANCE` theo REQ-158 (`READY` → `READY_CONDITION_NOT_MET` nếu step ≠ `CLEAN`/block; chỉ `OUT_OF_SERVICE` hoặc `maintenanceResolved=true` với đích tương đương lựa chọn REQ-152..155); các nguồn khác giữ nguyên bảng v3 |
+| `UseCase/Simulation/SimulateHousekeepingStepHandler.cs` (mới) | REQ-149..151: chuyển bước theo bảng SPEC §5.5, chỉ `STANDALONE`, chỉ phòng `MAINTENANCE`, không `OCCUPIED`; ghi `SIMULATED` + bản ghi như REQ-070 |
+| `UseCase/Simulation/CompleteMaintenanceHandler.cs` (mới) | REQ-152..157: `recleanRequired` bắt buộc boolean; bảng kết quả SPEC §5.5; guard block/occupancy/booking, `turnoverNo` không đổi |
+| `UseCase/Bookings/RoomMoveHandler.cs` | `MAINTENANCE_REQUIRED` → `EnterMaintenance(DIRTY)` (REQ-147); ba nhánh còn lại không đổi |
+| `UseCase/Integration/ApplyInboundRoomStatusHandler.cs` | Áp bảng §5.9 sau khi các kiểm tra hiện có (stale, duplicate, conflict, READY) qua; `MAINTENANCE` lặp lại giữ step; không đổi `Validate()` hay contract |
+| `Interface/Controllers/SimulationController.cs`, `Interface/Contracts/*` | Thêm hai route `POST /api/simulation/housekeeping-step` và `POST /api/simulation/complete-maintenance` (DTO `roomCode`, `housekeepingStep` / `recleanRequired`); thêm `housekeepingStep` vào response phòng (`RoomBoardContracts`) và `RoomBoardQuery` |
+| `Infra/Persistence/Configurations/RoomConfiguration.cs` + migration | Một cột nullable, lưu dạng chuỗi như `Status`; không backfill (REQ-148) |
+
+**Frontend**: `labels.ts` (nhãn bước), `RoomBoardPage.tsx` (dòng phụ theo REQ-164), `IntegrationDataPage.tsx` (thay ô tick `maintenanceResolved` bằng popup hai radio không chọn sẵn; thêm điều khiển mô phỏng bước vệ sinh cho phòng `MAINTENANCE`; giữ nguyên mọi thao tác mô phỏng v3 khác; gọi API mới, không dùng API cũ để thoát bảo trì), `api-client.ts`, helper `needsMaintenanceResolved` cập nhật.
+
+**Migration (SPEC §5.8, Human Migration Gate):** (1) sinh migration trong repo nhưng **không áp lên `BookingSimulatorDB`**; (2) `COPY_ONLY` + `CHECKSUM` backup, `RESTORE VERIFYONLY`; (3) khôi phục vào DB cô lập, áp migration, kiểm số phòng theo trạng thái/`turnoverNo`/`isBlocked`/booking/sự kiện trước–sau; (4) dừng, trình evidence, chờ Human duyệt bằng văn bản mới áp lên DB thật; rollback bằng restore backup. Không reset DB.
+
+**Test:** xUnit `Simulation/` (bảng bước vệ sinh, hoàn thành bảo trì: A/B/C/D + kiểm tra không đạt AC-096..AC-100, API cũ AC-104, guard AC-105, INTEGRATED AC-106), test bất biến cho từng đường đổi `Status` (AC-103), `Integration/` cho bảng §5.9, `Persistence/` cho migration (AC-107), `Bookings/` cho Room Move `MAINTENANCE_REQUIRED`; Vitest cho popup/helper; Playwright E2E mới `web/e2e/housekeeping-maintenance.spec.ts` chạy các kịch bản A, B, C, D và kiểm tra không đạt trên trình duyệt.
+
+REQ-144..159, 164, 165; AC-096..AC-108.
+
+### 18.4 Đợt D — Yêu cầu hỗ trợ khách
+
+| Component | Thay đổi |
+| :--- | :--- |
+| `Domain/Entities/GuestRequest.cs`, `Domain/Enums/GuestRequestType.cs`, `GuestRequestStatus.cs` (mới) | REQ-168; bảng chuyển trạng thái SPEC AS-22 (gồm `RECEIVED`→`COMPLETED`) nằm ở Domain |
+| `UseCase/Ports/IGuestRequestRepository.cs` (mới), `Infra/Persistence/Repositories/GuestRequestRepository.cs`, `Configurations/GuestRequestConfiguration.cs`, `BookingSimulatorDbContext.cs`, migration | Bảng mới + khóa ngoại tới booking và phòng; không đổi bảng cũ |
+| `UseCase/GuestRequests/` (mới): `CreateGuestRequestHandler`, `UpdateGuestRequestStatusHandler`, `GuestRequestQuery` | REQ-169..177; chỉ `STANDALONE` cho ghi; không chạm `Room`/`Booking`/`BookingEvent` (REQ-174) |
+| `Interface/Controllers/GuestRequestsController.cs` (mới), `Interface/Contracts/GuestRequestContracts.cs` | `POST /api/bookings/{bookingCode}/guest-requests`, `GET` theo booking, `GET /api/rooms/{roomCode}/guest-requests`, `POST /api/guest-requests/{requestId}/status` |
+| `Shared/Errors/` (ErrorCodes và ánh xạ HTTP status hiện có) | `GUEST_REQUEST_NOT_FOUND` 404, `GUEST_REQUEST_STATE_INVALID` 409 |
+| `Infra/Persistence/SimulationResetStore.cs`, `UseCase/Simulation/ResetSimulationHandler.cs` | Xóa `GuestRequest` trong Reset, thêm số bản ghi vào preview (REQ-179) |
+
+**Frontend:** `GuestRequestPanel` (mới, trong `BookingDetailDrawer`: form tạo, lịch sử theo booking, nút chuyển trạng thái), `GuestRequestHistoryModal` (mới, mở từ nút trên `RoomTile` — §18.0), cập nhật `api-client.ts`, `labels.ts`, `SettingsPanel.tsx` (hiển thị phạm vi reset).
+
+**Migration:** cùng quy trình Human Migration Gate như đợt C (backup, diễn tập DB cô lập, chờ duyệt, rollback bằng restore).
+
+**Test:** xUnit `GuestRequests/` (tạo/validate/vòng đời/INTEGRATED/không đổi trạng thái phòng/giữ `roomId` sau chuyển phòng/Reset), `Persistence/`; Vitest cho panel; Playwright `web/e2e/guest-requests.spec.ts` (tạo, xử lý, chuyển phòng rồi xem lại theo booking và theo phòng, Reset).
+
+REQ-168..181; AC-109..AC-117 (AC-117 `BLOCKED`).
+
+### 18.5 Data flow, state-change, shared-contract
+
+- **State-change:** đợt A, B — UI only. Đợt C — persistence schema (1 cột nullable), room state transition, business state; đợt D — persistence schema (1 bảng), business state (Reset mở rộng). Cả hai đợt cần Human Migration Gate riêng.
+- **Shared-contract:** integration contract §10 **không đổi**. API nội bộ: thêm field `housekeepingStep` vào response phòng, thêm bốn endpoint mới ở C/D, hai mã lỗi mới, thu hẹp API mô phỏng cũ từ `MAINTENANCE` (AS-24, frontend cập nhật cùng đợt C).
+- **Data flow C:** UI popup → `complete-maintenance` → `CompleteMaintenanceHandler` → `Room` (miền) → `UnitOfWork`; mô phỏng bước → `SimulateHousekeepingStepHandler`; inbound → handler hiện có + bảng §5.9.
+
+### 18.6 Consistency Map (delta)
+
+| Thay đổi | Nơi phải đồng bộ |
+| :--- | :--- |
+| `housekeepingStep` | `Room.cs`, 4 handler (Simulate, RoomMove, Inbound, CompleteMaintenance), `RoomBoardQuery`/contracts, `labels.ts`, `RoomBoardPage`, `IntegrationDataPage`, `ResetFrom` |
+| Nhãn `DIRTY`/`USED` | `labels.ts`, `RoomBoardPage`, `BookingDetailDrawer`, test nhãn |
+| `GuestRequest` | domain, repository, DbContext, reset store/handler, controller, `api-client`, `BookingDetailDrawer`, `RoomBoardPage` |
+| Tài liệu | `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`, `.sdd/README.md` sau khi hoàn tất từng đợt |
+
+**Ánh xạ REQ → đợt → task dự kiến → bằng chứng:**
+
+| REQ | Đợt / component | Task dự kiến | Bằng chứng (command profile + trace) | Post-code review |
+| :--- | :--- | :--- | :--- | :--- |
+| REQ-160..163 | A — §18.1 | T-A | `npm` ×5, `/sdd-trace`, `/sdd-sync` | Có (UI contract) |
+| REQ-166, 167 | B — §18.2 | T-B | `npm` ×5, `dotnet test` hồi quy, `/sdd-trace` | Có |
+| REQ-144..158 | C — §18.3 backend | T-C1 (domain + migration), T-C2 (handlers) | `dotnet build`, `dotnet test`, backup/diễn tập, `/sdd-trace` | Có (schema, contract) |
+| REQ-159 | C — inbound handler, bảng §5.9 | T-C2 | `dotnet test` (`Integration/`) | Có |
+| REQ-164, 165 | C — §18.3 frontend | T-C3 | `npm` ×5 + E2E | Có |
+| REQ-168..177, 179..181 | D — §18.4 backend | T-D1 (domain + migration), T-D2 (use case + API) | `dotnet build`, `dotnet test`, backup/diễn tập | Có |
+| REQ-177, 178 | D — §18.4 frontend | T-D3 | `npm` ×5 + E2E | Có |
+| REQ-180 | D — không gửi HotelOps, BL-02 `BLOCKED` | T-D2 (test không tạo `BookingEvent`) | `dotnet test` | Có |
+
+### 18.7 Thứ tự và Human Checkpoint
+
+| Đợt | Phụ thuộc | Verification (exact command, profile) | Human Checkpoint (localhost) |
+| :--- | :--- | :--- | :--- |
+| A | — | `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run test:e2e` (trong `web/`) | Project Owner mở Room Board/Bookings: nhãn đúng, không badge trùng, bố cục v3 nguyên vẹn (AC-092, AC-093) |
+| B | A duyệt | Như A + `dotnet test BookingSimulator.slnx -c Debug --nologo` (hồi quy `RoomMoveHandler`) | Chuyển phòng với lý do nhanh, bốn nhánh cũ vẫn đúng (AC-094, AC-095) |
+| C | B duyệt; migration cần Gate | `dotnet build BookingSimulator.slnx -c Debug --nologo`, `dotnet test BookingSimulator.slnx -c Debug --nologo`, bốn lệnh `npm` + `npm run test:e2e` | Tự chạy kịch bản A/B/C/D và kiểm tra không đạt trên trình duyệt; thao tác mô phỏng v3 còn nguyên; duyệt evidence migration trước khi áp lên DB thật (AC-096..AC-108) |
+| D | C duyệt; migration cần Gate | Như C | Tạo/xử lý yêu cầu, chuyển phòng rồi xem lịch sử theo booking và theo phòng, Reset (AC-109..AC-116); BL-02 ghi `BLOCKED` |
+
+Mỗi đợt dừng cho Human duyệt; không tự chuyển đợt. Khi `dotnet test` cũ pass vẫn không đủ — mỗi đợt phải có test mới đúng phạm vi và kịch bản trình duyệt (§18.3, §18.4, E2E).
+
+### 18.8 Risks
+
+| ID | Rủi ro | Giảm thiểu |
+| :--- | :--- | :--- |
+| R18 | Bỏ sót một đường đổi `Room.Status` làm `housekeepingStep` sai | Rà soát danh sách ở §18.3, test bất biến từng đường (AC-103) |
+| R19 | API mô phỏng cũ bị thu hẹp làm hỏng thao tác frontend hiện có | Cập nhật `IntegrationDataPage` cùng đợt C, E2E bao phủ mọi thao tác mô phỏng v3 (AC-108) |
+| R20 | Inbound đè mất `housekeepingStep` | Bảng §5.9 + test inbound lặp lại (AC-106) |
+| R21 | Migration trên DB thật | Backup, diễn tập DB cô lập, Gate, rollback bằng restore |
+| R22 | Số đếm "sẵn sàng đón khách" bị bỏ nhầm khi không trùng | Soát và ghi evidence trước khi bỏ (AC-093) |
+
+### 18.9 Questions for Human reviewer
+
+- **Q14:** Chấp nhận vị trí lịch sử yêu cầu theo phòng là nút "Yêu cầu hỗ trợ" trên `RoomTile` mở `Modal` chỉ đọc (§18.0)?
+- **Q15:** Chấp nhận tên route nội bộ mới: `POST /api/simulation/housekeeping-step`, `POST /api/simulation/complete-maintenance`, `POST /api/bookings/{bookingCode}/guest-requests`, `GET /api/bookings/{bookingCode}/guest-requests`, `GET /api/rooms/{roomCode}/guest-requests`, `POST /api/guest-requests/{requestId}/status`?
+
+### 18.10 Delta v3.2.0 (SPEC 3.2.0 — trang chi tiết booking, bốn tình trạng phòng nguồn, thanh bên thu gọn)
+
+Chỉ frontend; không đổi API, payload, database, integration contract; không migration. Thay thế phần giao diện của §18.2 (ô tick lý do nhanh) và việc dùng `BookingDetailDrawer` như ngăn trượt ở §18.0, §18.5.
+
+| Thành phần | Thay đổi | REQ |
+| :--- | :--- | :--- |
+| `web/src/pages/BookingDetailPage.tsx` (mới) | Route `/bookings/:bookingCode`; `PageHeader` có liên kết "Danh sách booking"; `?action=move` mở sẵn form chuyển phòng; vùng `region` có tên `Booking <mã>` | REQ-182 |
+| `web/src/components/BookingDetailDrawer.tsx` | Giữ tên file để hạn chế churn; xuất `BookingDetailBody` (không còn `Modal`); lưới hai cột `lg:grid-cols-[3fr_2fr]`: trái thông tin, phải (sticky) thao tác + `MovePanel` rồi `History`; dưới 1024px một cột | REQ-045, REQ-182 |
+| `MovePanel` | `MoveChoice` ∈ `UNUSED`/`USED`/`UNCLEAN`/`MAINTENANCE` ánh xạ `UNUSED_CONFIRMED`/`USED`/`USED`/`MAINTENANCE_REQUIRED`, mặc định `USED`; `UNCLEAN` ghép `reason` = `Khách thấy phòng không sạch[: ghi chú]` (`composeMoveReason`); `unusedConfirmed = (condition === UNUSED_CONFIRMED)`; chặn >500 ký tự; `MAINTENANCE` bắt buộc ghi chú | REQ-166, REQ-167 |
+| `web/src/lib/labels.ts` | `UNUSED_CONFIRMED` "Khách chưa sử dụng phòng", `USED` "Khách đã sử dụng phòng", `MAINTENANCE_REQUIRED` "Phòng cần bảo trì"; `INSPECTION_REQUIRED` "Cần kiểm tra" giữ cho lịch sử cũ | REQ-161 |
+| `BookingsPage.tsx`, `RoomBoardPage.tsx`, `App.tsx` | Bỏ ngăn trượt và highlight chọn dòng; mở booking bằng `navigate('/bookings/<mã>')`; nút chuyển phòng ở Room Board dẫn tới `?action=move`; `/bookings?booking=<mã>[&action=move]` chuyển hướng `replace` sang route mới | REQ-182 |
+| `web/src/components/AppLayout.tsx` | Trạng thái `collapsed` lưu `localStorage` (khóa `booking-simulator.sidebar-collapsed`, bọc `try/catch`); cột lưới 232px ↔ 64px; nhãn dùng `sr-only` và `title`; `ModeIndicator compact`; nút bật/tắt `aria-expanded`; chỉ từ `lg` trở lên | REQ-183, REQ-184 |
+
+**Kiểm thử:** `BookingDetailDrawer.test.ts` (`composeMoveReason`, `moveFormError`), E2E `booking-information.spec.ts` và `room-turnover-loop.spec.ts` dùng `getByRole('region', { name: /^Booking BK-/ })` và radio bốn lựa chọn (AC-094, AC-095, AC-118). **Khoảng trống:** AC-119 (bố cục hai cột) và AC-120 (thanh bên) chưa có test tự động — bổ sung E2E hoặc Human nghiệm thu thủ công. Lệnh: `npm run typecheck`, `lint`, `test`, `build`, `test:e2e` tại `web/` (DB cô lập).
+
+**Consistency map:** REQ-166, 167 → `MovePanel`, `labels.ts` → AC-094, 095; REQ-182 → `BookingDetailPage`, `BookingsPage`, `RoomBoardPage`, `App.tsx` → AC-118, 119; REQ-183, REQ-184 → `AppLayout` → AC-120. **Thứ tự:** thuộc đợt B (không Gate). **Rủi ro R23:** liên kết/E2E cũ trỏ tới hộp thoại booking — giảm thiểu bằng chuyển hướng tương thích và cập nhật E2E.
+
+## 19. Delta v3.3.0 (SPEC 3.3.0 — tích hợp HotelOps qua API thực tế)
+
+Thay §5.7, §5.8 (retry) và phần outbound client ở `INTEGRATED`. Giữ monolith và binding hiện có; không thêm package ngoài `UserSecretsId` của SDK. Quyết định: `hotelops-integration-delta.md`.
+
+| Layer | Thành phần | Trách nhiệm | REQ |
+| :--- | :--- | :--- | :--- |
+| Domain | `HotelOpsRoomState`, `HotelOpsOperation`, cột mapping trên `Room` | Ánh xạ trạng thái; nhật ký thao tác | 185, 186, 190 |
+| UseCase | Port `IHotelOpsGateway`; `BookingCommandService`; `HotelOpsSyncService`; `HotelOpsMonitor` | HotelOps trước, lưu sau; đồng bộ; theo dõi | 185..193, 195 |
+| Infra | `HotelOpsGateway`, `HotelOpsPoller`, repository thao tác, `RoomRateOptions`, `SimulationResetStore` | Client `/api/v2`, polling, giá mô phỏng, reset | 188, 194, 196, 197 |
+| Interface | `IntegrationController`, `BookingsController`, contracts | API §10.6 | 193 |
+| Host | `Program.cs` | Chặn tự migrate database đã có schema | 198 |
+| Web | `HotelOpsPanel`, `lib/hotelops.ts`, Integration Data, Room Board, form booking, chi tiết booking, Settings | Chọn chi nhánh, trạng thái kết nối, lịch sử thao tác, giới hạn Room Move | 192..195 |
+
+**Dữ liệu:** một migration additive (cột nullable trên bảng hiện có, bảng thao tác mới, unique index có lọc trên `HotelOpsRoomId`). **Rollback:** restore backup COPY_ONLY. **Gate:** diễn tập trên bản sao cô lập; không áp lên `BookingSimulatorDB` trước khi Human duyệt.
+
+**State-change:** persistence schema, public API nội bộ, room state transition, mutation trên HotelOps, cấu hình bí mật (User Secrets).
+
+**Kiểm thử:** xUnit (gateway giả, chỉ chứng minh logic Simulator); Vitest, build, E2E Standalone trên DB cô lập; kiểm thử hai chiều với HotelOps chạy trên bản sao database tại `http://localhost:7444`. Kịch bản cần tài khoản giám sát hoặc buồng phòng ghi `BLOCKED` nếu chưa được cấp. AC-121..AC-133.
+
+**Rủi ro:** thao tác dở dang chặn phòng cho tới khi người vận hành xử lý; thiếu ca lễ tân thì chỉ xem; khóa tài khoản HotelOps nếu thử đăng nhập lặp (đã chặn retry); giá phòng là giả định.
+
+**Bổ sung v3.4.0 (REQ-199 / AC-134):** `BookingCommandService.CloseDepartedStayAsync` và `POST /api/bookings/{bookingCode}/close-departed` đóng booking ở Simulator sau khi đọc trạng thái hiện tại của HotelOps, không gửi lệnh; loại thao tác `CLOSE_LOCAL` lưu trong cột chuỗi sẵn có, không đổi schema. Thời gian trả về API kèm `Z` (`UtcDateTimeJsonConverter`), giao diện hiển thị theo `Asia/Ho_Chi_Minh` (NFR-011).
+
+**Delta v3.5.0 (REQ-200, REQ-201, REQ-075..080, REQ-193):** `SimulationModeService.ActivateConfiguredIntegrationAsync` chạy lúc khởi động (địa chỉ và tài khoản trong User Secrets, bỏ qua DB kiểm thử); `describeCommandResult` nhận chế độ hiện tại; bỏ route và trang Integration Data, chuyển trạng thái kết nối, thao tác chưa rõ kết quả và mô phỏng vào hộp cài đặt; Room Board cảnh báo mất đồng bộ; `scripts/set-hotelops-accounts.ps1`. Thay phần Integration Data trong bảng trên. Không đổi schema, API tích hợp hay HotelOps.
+
+## 20. Delta v4.0.0 (SPEC 4.0.0 — xác thực hệ thống PMS thay tài khoản lễ tân)
+
+Thay phần xác thực và kiểm tra ca của §19; đồng bộ, nhật ký thao tác, đối soát và giao diện giữ nguyên.
+
+- **Simulator:** gateway gửi header `X-Pms-Api-Key` tới `/api/v2/pms`, không đăng nhập, không theo redirect; bỏ cấu hình tài khoản, phiên và điều kiện ca; `scripts/set-hotelops-integration.ps1` thay script nhập tài khoản; web dev cố định cổng 5174.
+- **HotelOps (repository riêng):** scheme xác thực API Key chỉ cho `PmsController`; `RoomService.Pms.cs` dùng lại quy tắc trạng thái phòng, ghi audit log với actor trống; hàng chờ dọn, lịch sử phòng và báo cáo sự kiện đọc thêm nguồn PMS.
+- **Schema:** không đổi ở cả hai bên.
+- **Kiểm chứng:** test hai repository, cặp database cô lập cho AC-138..AC-141, rồi mới kết nối đọc HotelOps dev.
+- **Rollback:** xóa `PmsIntegration:ApiKey` để tắt API tích hợp; hoàn tác code hai repository. Bản ghi audit PMS giữ lại.
+
 ## Change Impact Record
 
-- Changed intent, requirement, architecture, or task assumption: Plan bám SPEC 3.0.0 — thông tin khách/kênh/số người/giờ/tài chính mô phỏng trên `Bookings`, giấy tờ bắt buộc khi walk-in và mọi đường nhận phòng, truy vấn phòng khả dụng, popup Reservation/Walk-in thiết kế lại, chi tiết booking theo nhóm, migration cộng thêm 13 cột. Kiến trúc, layer, stack, chín exact command, payload tích hợp không đổi.
-- Feature Lock boundary affected: locked scope v3.0.0 của SPEC §12; không thêm deferred scope.
-- Material state-change classification: persistence schema, business-data migration (cần Human Migration Gate và backup), public API contract (breaking), personal data.
-- Downstream artifacts invalidated: `TASKS.md` (thêm task từ T032; T001–T031 giữ DONE); code/test của §17.1/§17.2; E2E; `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`.
-- Required trace, test, and sync actions: chín exact command; `/sdd-trace` cho REQ-117..REQ-143 sau implement; `@ears` cho method mới/sửa.
-- Review follow-up: Human Final Review của `PLAN.md` v3.0.0, rồi `/sdd-update --feature=booking-simulator --artifact=tasks`.
+- Changed intent (v3.5.0): theo REVISE nghiệm thu của Human 2026-12-07. Downstream: `TASKS.md` T080; kiểm chứng E9.
+
+- Changed intent (v3.3.0): thêm §19 theo SPEC 3.3.0; retry outbound và client contract đề xuất bị thay thế. Downstream: `TASKS.md` Nhóm 11; follow-up: Migration Gate.
+
+- Changed intent, requirement, architecture, or task assumption: đồng bộ Plan với SPEC 3.2.0 — trang chi tiết booking hai cột (REQ-182), bốn lựa chọn tình trạng phòng nguồn (REQ-166, REQ-167, REQ-161), thanh bên thu gọn (REQ-183). Thay phần giao diện §18.2 và vai trò ngăn trượt của `BookingDetailDrawer`.
+- Feature Lock boundary affected: mở rộng giao diện có kiểm soát (thêm route, không thêm menu); BL-01, BL-02 giữ `BLOCKED`.
+- Material state-change classification: UI contract. Không có schema, public API, room state transition hay business-data mutation mới.
+- Downstream artifacts invalidated: `TASKS.md` (T059/T060 và Execution Record A2 đã cập nhật); code/test giao diện §18.10 (đã triển khai theo yêu cầu trực tiếp của Human trước khi Plan được cập nhật); `docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md`.
+- Required trace, test, and sync actions: `npm run typecheck`, `lint`, `test`, `build`, `test:e2e` (DB cô lập) tại `web/`; `/sdd-trace` cho REQ-166, REQ-167, REQ-182..REQ-184; `/sdd-sync`; bổ sung test AC-119, AC-120 hoặc nghiệm thu thủ công.
+- Review follow-up: Human Final Review của `SPEC.md` v3.2.0 trước, rồi `PLAN.md` v3.2.0.
 
 ## 15. AI Agent Recommendation
 
 - **Status:** PENDING HUMAN REVIEW
-- **Scope:** `PLAN.md` v3.0.0 — delta §17 cho SPEC v3.0.0 `APPROVED & LOCKED`.
-- **Recommendation:** Phê duyệt Plan v3.0.0 kèm trả lời Q10–Q13.
-- **Evidence:** SPEC v3.0.0 Human Final Review 2026-12-06T10:30:00+07:00; mã nguồn hiện tại (`Booking.cs` chỉ có `GuestName`/`GuestCount`; `BookingConfiguration` `GuestName` 120; `appsettings.json` chưa có cấu hình giá; `ErrorCodes` chưa có hai mã mới; `RoomsController` chỉ có `GET api/rooms`; `CheckInHandler.ExecuteAsync(bookingCode, ct)` không nhận giấy tờ; `OutboundEventFactory` không chứa trường khách); precedent migration `RoomStatusV2`.
-- **Risks and assumptions:** R13–R17; Q10–Q13 chờ xác nhận; AC `[IN]` BLOCKED.
-- **Alternatives considered:** (1) đơn giá trong bảng DB — không chọn vì brief chỉ yêu cầu cấu hình backend, tránh bảng mới; (2) controller riêng cho availability — không chọn, tránh phình số controller; (3) hai component popup riêng — không chọn vì brief yêu cầu dùng chung bố cục và validation; (4) nới `GuestName` lên 200 — không chọn, tránh đổi kiểu cột (SPEC đã chỉnh về 120).
-- **Required human decision:** Phê duyệt Plan v3.0.0 và Q10–Q13.
+- **Scope:** `PLAN.md` v3.2.0 — thêm §18.10 cho SPEC v3.2.0 `DRAFT`.
+- **Recommendation:** Phê duyệt Plan v3.2.0 sau khi SPEC v3.2.0 được duyệt.
+- **Evidence:** source đã đổi và kiểm chứng: `BookingDetailPage.tsx`, `BookingDetailDrawer.tsx`, `BookingsPage.tsx`, `RoomBoardPage.tsx`, `App.tsx`, `AppLayout.tsx`, `labels.ts`; typecheck, lint (0 lỗi), 61 test, build PASS; E2E 8/8 PASS trước thay đổi bố cục hai cột và thanh bên.
+- **Risks and assumptions:** R23; AS-29..AS-32 của SPEC; AC-119, AC-120 chưa có test tự động; thứ tự SDD bị đảo (code trước Plan) theo yêu cầu Human.
+- **Alternatives considered:** giữ ngăn trượt và nới rộng (không chọn theo HD-v32-01); đổi tên file `BookingDetailDrawer.tsx` (hoãn để giảm churn).
+- **Required human decision:** Phê duyệt SPEC v3.2.0, rồi Plan v3.2.0.
 
 ## Human Final Review
 - Status: APPROVED
-- Decision: Approve PLAN v3.0.0; Q10-Q13 accepted
+- Decision: Duyệt phạm vi PLAN v3.3.0 §19 theo điều kiện trong `hotelops-integration-delta.md`; không dừng duyệt từng tài liệu nếu không đổi phạm vi. Chưa duyệt Migration Gate.
 - Reviewer: tranc (Project Owner)
-- Reviewed at: 2026-12-06T10:32:01+07:00
-- Follow-up: /sdd-update --feature=booking-simulator --artifact=tasks --reason="Add T032+ for SPEC 3.0.0 / PLAN 3.0.0"
-- Lịch sử: v2.0.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T09:02:04+07:00; v1.0.1 APPROVED lúc 2026-12-06T02:12:51+07:00; v1.0.0 APPROVED lúc 2026-12-05T23:59:36+07:00. Các bản duyệt đó không áp dụng cho v3.0.0.
+- Reviewed at: 2026-12-07
+- Follow-up: Triển khai TASKS Nhóm 11; dừng tại Migration Gate và trước khi ghi lên database HotelOps dev; không commit hoặc push
+- Lịch sử: v3.2.0 APPROVED lúc 2026-12-07T12:39:27+07:00; v3.1.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T19:22:33+07:00 (bản chụp `history/PLAN-v3.1.0-approved.md`); v3.0.0 APPROVED bởi tranc (Project Owner) lúc 2026-12-06T10:32:01+07:00; v2.0.0 APPROVED lúc 2026-12-06T09:02:04+07:00; v1.0.1 APPROVED lúc 2026-12-06T02:12:51+07:00; v1.0.0 APPROVED lúc 2026-12-05T23:59:36+07:00. Các bản duyệt đó không áp dụng cho v3.1.0.
