@@ -21,7 +21,7 @@ Sau đó mở thư mục `booking` và **nhấp đúp**:
 
 Khi lỗi, cửa sổ giữ nguyên để đọc nguyên nhân; khi thành công, cửa sổ tự đóng và hai web vẫn chạy. Lần đầu có thể mất vài phút. Cách xử lý từng lỗi: [Sửa lỗi khi chạy START.bat trên máy khác](./docs/huong-dan-sua-loi-start-bat.md).
 
-Lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có.
+Lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có; riêng khi HotelOps đã đổi schema làm database mô phỏng cũ bị từ chối, script tạo database mô phỏng mới (tên thêm hậu tố thời gian) và giữ nguyên database cũ.
 
 | Web | Địa chỉ | Đăng nhập |
 | :--- | :--- | :--- |

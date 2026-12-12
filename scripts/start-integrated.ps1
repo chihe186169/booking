@@ -195,6 +195,9 @@ function Start-Service-OnPort([int]$port, [string]$name, [string]$file, [string[
         try { Invoke-WebRequest $probe -TimeoutSec 3 -SkipHttpErrorCheck | Out-Null; "$name đã chạy ở cổng $port."; return }
         catch { Start-Sleep -Milliseconds 500 }
     }
+    # In luôn phần đầu lỗi: người chạy bằng START.bat không phải đi tìm file log.
+    Get-Content (Join-Path $logs "$name.err.log") -TotalCount 15 | Out-Host
+    Get-Content (Join-Path $logs "$name.log") -Tail 10 | Out-Host
     throw "$name không khởi động được. Xem log $name.log và $name.err.log trong $logs."
 }
 
@@ -208,16 +211,39 @@ $development = @{ ASPNETCORE_ENVIRONMENT = 'Development'; DOTNET_ENVIRONMENT = '
 
 Build-Project $HotelOpsApiPort $hotelOpsCsproj
 $hotelOpsOutput = Join-Path $hotelOps 'src\HotelOps.Api\bin\Debug\net10.0'
-Start-Service-OnPort $HotelOpsApiPort 'hotelops-api' 'dotnet' @(('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', $baseUrl) $hotelOpsOutput ($development + @{
-    AllowedHosts = 'localhost;127.0.0.1'
-    Compact__WorkerEnabled = 'false'
-    Compact__CleaningOverdueEnabled = 'false'
-    Compact__AutoEndShiftsEnabled = 'false'
-    Email__Enabled = 'false'
-    Email__AllowLiveDelivery = 'false'
-    Email__DataProtectionKeysPath = (Join-Path $hotelOps 'artifacts\local-runtime\Development-keys')
-    AI__Enabled = 'false'
-}) "$baseUrl/health"
+function Start-HotelOpsApi {
+    Start-Service-OnPort $HotelOpsApiPort 'hotelops-api' 'dotnet' @(('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', $baseUrl) $hotelOpsOutput ($development + @{
+        AllowedHosts = 'localhost;127.0.0.1'
+        Compact__WorkerEnabled = 'false'
+        Compact__CleaningOverdueEnabled = 'false'
+        Compact__AutoEndShiftsEnabled = 'false'
+        Email__Enabled = 'false'
+        Email__AllowLiveDelivery = 'false'
+        Email__DataProtectionKeysPath = (Join-Path $hotelOps 'artifacts\local-runtime\Development-keys')
+        AI__Enabled = 'false'
+    }) "$baseUrl/health"
+}
+
+try { Start-HotelOpsApi }
+catch {
+    # HotelOps đổi schema thì database mô phỏng tạo từ trước bị từ chối. Chỉ database mô phỏng do script quản lý
+    # mới được thay, bằng một database mới; database cũ giữ nguyên, database khác không đụng tới.
+    $secretsPath = Get-ProjectSecretsPath $hotelOpsCsproj
+    $secrets = Read-Secrets $secretsPath
+    $configured = [string]$secrets['ConnectionStrings:HotelOpsDb']
+    $outdated = $configured -and -not $env:ConnectionStrings__HotelOpsDb -and
+        (Select-String -Path (Join-Path $logs 'hotelops-api.err.log') -SimpleMatch 'schema required' -Quiet)
+    if (-not $outdated) { throw }
+    $current = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($configured)
+    if ($current.InitialCatalog -notlike "$HotelOpsDatabase*") { throw }
+
+    $fresh = '{0}_{1:yyyyMMddHHmmss}' -f $HotelOpsDatabase, (Get-Date)
+    "Database mô phỏng '$($current.InitialCatalog)' có schema cũ. Tạo database mới '$fresh' (database cũ được giữ nguyên) ..."
+    $secrets.Remove('ConnectionStrings:HotelOpsDb')
+    Save-Secrets $secretsPath $secrets
+    & (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') -HotelOpsRoot $hotelOps -SqlServer $current.DataSource -Database $fresh
+    Start-HotelOpsApi
+}
 
 Start-Service-OnPort $HotelOpsWebPort 'hotelops-web' 'node' @(('"' + (Join-Path $hotelOps 'frontend\node_modules\vite\bin\vite.js') + '"'), '--host', '127.0.0.1', '--port', "$HotelOpsWebPort", '--strictPort') (Join-Path $hotelOps 'frontend') @{
     API_PROXY_TARGET = $baseUrl

@@ -144,7 +144,7 @@ Cần nhiều tham số thì viết liền nhau:
 | Thông báo có đoạn | Cách xử lý |
 | :--- | :--- |
 | `Cổng ... đang do tiến trình khác giữ (PID N)` | Một chương trình khác đang dùng cổng đó. Xem bằng `tasklist /fi "PID eq N"`, đóng chương trình rồi chạy lại. |
-| `... không khởi động được. Xem log ...` | Mở thư mục `%LOCALAPPDATA%\booking-hotelops-integrated` (dán vào thanh địa chỉ File Explorer), đọc file `.err.log` và `.log` được nêu tên. |
+| `... không khởi động được. Xem log ...` | Mở thư mục `%LOCALAPPDATA%\booking-hotelops-integrated` (dán vào thanh địa chỉ File Explorer), đọc file `.err.log` và `.log` được nêu tên. Vài dòng đầu của lỗi cũng được in ngay phía trên thông báo. Lỗi `schema required` với database mô phỏng được script tự xử lý bằng cách tạo database mô phỏng mới; với database khác, cần nâng schema theo hướng dẫn của HotelOps. |
 | `Hai web đã chạy nhưng chưa tích hợp` | Chạy `.\RESTART.bat`. |
 | `API Key của hai hệ thống không khớp` | Chạy `pwsh -File scripts/set-hotelops-integration.ps1 -Rotate` để tạo khóa mới cho cả hai bên, rồi `.\RESTART.bat`. Thêm `-HotelOpsRoot` nếu HotelOps không nằm cạnh `booking`. |
 | `npm ci thất bại` | Kiểm tra mạng, chạy `.\STOP.bat` rồi chạy lại `.\START.bat`. |
