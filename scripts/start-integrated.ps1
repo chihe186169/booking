@@ -10,6 +10,12 @@ thiếu của HotelOps; khởi động hai API và hai web; chờ tới khi Book
 có không bị reset hay ghi đè. Booking Simulator không dùng database.
 Tác vụ nền, email và AI của HotelOps bị tắt để không tự ghi dữ liệu. Tiến trình đang chạy của chính hai project
 được dùng lại; -Restart dừng rồi chạy lại (cần sau khi đổi code backend), -Stop chỉ dừng.
+Database của HotelOps được chọn theo thứ tự: (1) HotelOps API đang chạy sẵn thì không đụng tới database;
+(2) database đã cấu hình cho HotelOps (biến môi trường hoặc User Secrets, không tính database mô phỏng);
+(3) database HotelOps tìm thấy trên SQL Server của máy: một thì dùng, nhiều thì hỏi một lần và nhớ;
+(4) không có thì dựng database mô phỏng. Database tìm được chỉ truyền cho HotelOps qua biến môi trường của tiến
+trình: không ghi cấu hình HotelOps, không dựng hay sửa schema. -ExistingDatabase <tên> chỉ định database;
+-ExistingDatabase '' bỏ qua bước tìm.
 -CopySimulationPassword chép mật khẩu của sim_admin/sim_manager (web HotelOps) vào clipboard.
 -OpenBrowser mở hai web bằng trình duyệt mặc định sau khi đã tích hợp (START.bat và RESTART.bat dùng).
 Log nằm ngoài repository, trong %LOCALAPPDATA%\booking-hotelops-integrated.
@@ -19,6 +25,7 @@ param(
     [string]$SqlServer,
     [string]$HotelOpsDatabase = 'HotelOpsCompactSimulationTest',
     [string]$HotelOpsBackup,
+    [string]$ExistingDatabase,
     [int]$HotelOpsApiPort = 5081,
     [int]$HotelOpsWebPort = 5173,
     [int]$BookingApiPort = 5220,
@@ -31,6 +38,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'user-secrets.ps1')
+. (Join-Path $PSScriptRoot 'find-hotelops-database.ps1')
 
 $booking = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $marker = 'src\HotelOps.Api\HotelOps.Api.csproj'
@@ -105,38 +113,10 @@ if (-not (($node.Major -eq 20 -and $node -ge [version]'20.19') -or $node -ge [ve
     throw "Node.js $node quá cũ; cần 20.19+ hoặc 22.12+."
 }
 
-# --- SQL Server ---
-function Test-SqlConnection([string]$connectionString) {
-    try {
-        $builder = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($connectionString)
-        $builder['Initial Catalog'] = 'master'
-        $builder['Connect Timeout'] = 5
-        $builder['Pooling'] = $false
-        $connection = [System.Data.SqlClient.SqlConnection]::new($builder.ConnectionString)
-        try { $connection.Open(); return $true } finally { $connection.Dispose() }
-    }
-    catch { return $false }
-}
-
-$bookingSecrets = Read-Secrets (Get-ProjectSecretsPath $bookingCsproj)
-$hotelOpsDb = [string](Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['ConnectionStrings:HotelOpsDb']
-
-function Test-SqlServerName([string]$server) {
-    Test-SqlConnection "Server=$server;Integrated Security=True;TrustServerCertificate=True"
-}
-if (-not $SqlServer) {
-    if ($hotelOpsDb) { $SqlServer = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($hotelOpsDb).DataSource }
-    else {
-        $SqlServer = 'localhost,1433', 'localhost', '.\SQLEXPRESS' | Where-Object { Test-SqlServerName $_ } | Select-Object -First 1
-    }
-}
-if (-not $SqlServer -or -not (Test-SqlServerName $SqlServer)) {
-    throw 'Không kết nối được SQL Server bằng Windows Authentication. Cài SQL Server 2022 Developer/Express, bật dịch vụ, rồi chạy lại (instance khác mặc định: thêm -SqlServer <tên>).'
-}
-
 # --- Khóa tích hợp và PMS Integrated ---
 $baseUrl = "http://127.0.0.1:$HotelOpsApiPort"
-$configuredUrl = [string]$bookingSecrets['Integration:HotelOps:BaseUrl']
+$bookingSecrets = Read-Secrets (Get-ProjectSecretsPath $bookingCsproj)
+$configuredUrl =[string]$bookingSecrets['Integration:HotelOps:BaseUrl']
 if ($configuredUrl) {
     $uri = [uri]$configuredUrl
     if ($uri.Host -notin 'localhost', '127.0.0.1' -or $uri.Port -ne $HotelOpsApiPort) {
@@ -148,9 +128,81 @@ if (-not $configuredUrl) { $integration.BaseUrl = $baseUrl }
 & (Join-Path $PSScriptRoot 'set-hotelops-integration.ps1') @integration
 
 # --- Database HotelOps ---
-$database = @{ HotelOpsRoot = $hotelOps; SqlServer = $SqlServer; Database = $HotelOpsDatabase }
-if ($HotelOpsBackup) { $database.Backup = $HotelOpsBackup }
-& (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') @database
+# Thứ tự: HotelOps đang chạy > database HotelOps đã cấu hình > database HotelOps tìm thấy trên máy > mô phỏng.
+function Get-SqlMajorVersion([string]$server) {
+    try { [int]@(Read-SqlRows $server 'master' "SELECT CONVERT(int,SERVERPROPERTY('ProductMajorVersion')) AS major")[0].major }
+    catch { 0 }
+}
+
+$bookingSecretsPath = Get-ProjectSecretsPath $bookingCsproj
+$configured = [string](Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['ConnectionStrings:HotelOpsDb']
+if ($env:ConnectionStrings__HotelOpsDb) { $configured = $env:ConnectionStrings__HotelOpsDb }
+$configuredServer = ''
+$configuredName = ''
+if ($configured) {
+    $target = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($configured)
+    $configuredServer = [string]$target['Data Source']
+    $configuredName = [string]$target['Initial Catalog']
+}
+# Database mô phỏng do script tạo không được coi là database HotelOps của người dùng.
+$configuredIsOwn = $configured -and $configuredName -notlike "$HotelOpsDatabase*"
+
+$hotelOpsConnection = @{}
+$databaseMode = 'simulation'
+if (Get-PortOwner $HotelOpsApiPort) {
+    $databaseMode = 'running'
+    "HotelOps đang chạy ở cổng ${HotelOpsApiPort}: chỉ kết nối qua API, không kiểm tra hay chọn database."
+}
+else {
+    $askSimulation = $HotelOpsBackup -or $PSBoundParameters.ContainsKey('HotelOpsDatabase') -or
+        ($PSBoundParameters.ContainsKey('ExistingDatabase') -and -not $ExistingDatabase)
+    $chosen = $null
+    if ($env:ConnectionStrings__HotelOpsDb) { $databaseMode = if ($configuredIsOwn) { 'configured' } else { 'simulation' } }
+    elseif (-not $askSimulation -and ($ExistingDatabase -or -not $configuredIsOwn)) {
+        $servers = if ($SqlServer) { @($SqlServer) } else { @(Get-LocalSqlServers) }
+        $exclude = if ($ExistingDatabase) { '' } else { $HotelOpsDatabase }
+        $found = @(Find-HotelOpsDatabases $servers $exclude |
+            Where-Object { -not $ExistingDatabase -or $_.Database -eq $ExistingDatabase })
+        if ($ExistingDatabase -and -not $found) {
+            throw "Không thấy database HotelOps '$ExistingDatabase' có tài khoản trên $($servers -join ', '). Kiểm tra tên, hoặc thêm -SqlServer <tên>."
+        }
+        $memory = Read-Secrets $bookingSecretsPath
+        $chosen = Select-HotelOpsDatabase $found $memory['Integration:HotelOps:DatabaseServer'] $memory['Integration:HotelOps:Database']
+    }
+    elseif ($configuredIsOwn) { $databaseMode = 'configured' }
+
+    if ($chosen) {
+        # Chỉ truyền cho tiến trình HotelOps qua biến môi trường; nhớ lựa chọn ở User Secrets của Booking.
+        $databaseMode = 'existing'
+        $hotelOpsConnection.ConnectionStrings__HotelOpsDb = "Server=$($chosen.Server);Database=$($chosen.Database);Integrated Security=True;TrustServerCertificate=True"
+        $memory = Read-Secrets $bookingSecretsPath
+        $memory['Integration:HotelOps:DatabaseServer'] = $chosen.Server
+        $memory['Integration:HotelOps:Database'] = $chosen.Database
+        Save-Secrets $bookingSecretsPath $memory
+        "HotelOps dùng database '$($chosen.Database)' trên '$($chosen.Server)' (không ghi cấu hình HotelOps, không sửa schema)."
+    }
+    else {
+        if ($databaseMode -eq 'configured') {
+            # Database người dùng đã cấu hình: chỉ kiểm tra mở được, không đổi gì.
+            $SqlServer = $configuredServer
+        }
+        else {
+            if (-not $SqlServer) { $SqlServer = $configuredServer }
+            if (-not $SqlServer) {
+                # Dựng database HotelOps cần SQL Server 2022 (16) trở lên.
+                $candidates = @(Get-LocalSqlServers)
+                $SqlServer = $candidates | Where-Object { (Get-SqlMajorVersion $_) -ge 16 } | Select-Object -First 1
+                if (-not $SqlServer) { $SqlServer = $candidates | Where-Object { (Get-SqlMajorVersion $_) -gt 0 } | Select-Object -First 1 }
+            }
+            if (-not $SqlServer -or (Get-SqlMajorVersion $SqlServer) -eq 0) {
+                throw 'Không kết nối được SQL Server bằng Windows Authentication. Cài SQL Server 2022 Developer/Express, bật dịch vụ, rồi chạy lại (instance khác mặc định: thêm -SqlServer <tên>).'
+            }
+        }
+        $database = @{ HotelOpsRoot = $hotelOps; SqlServer = $SqlServer; Database = $HotelOpsDatabase }
+        if ($HotelOpsBackup) { $database.Backup = $HotelOpsBackup }
+        & (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') @database
+    }
+}
 
 # --- Dependencies web (dotnet build tự restore package) ---
 function Install-WebDependencies([int]$port, [string]$directory) {
@@ -212,7 +264,7 @@ $development = @{ ASPNETCORE_ENVIRONMENT = 'Development'; DOTNET_ENVIRONMENT = '
 Build-Project $HotelOpsApiPort $hotelOpsCsproj
 $hotelOpsOutput = Join-Path $hotelOps 'src\HotelOps.Api\bin\Debug\net10.0'
 function Start-HotelOpsApi {
-    Start-Service-OnPort $HotelOpsApiPort 'hotelops-api' 'dotnet' @(('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', $baseUrl) $hotelOpsOutput ($development + @{
+    Start-Service-OnPort $HotelOpsApiPort 'hotelops-api' 'dotnet' @(('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', $baseUrl) $hotelOpsOutput ($development + $hotelOpsConnection + @{
         AllowedHosts = 'localhost;127.0.0.1'
         Compact__WorkerEnabled = 'false'
         Compact__CleaningOverdueEnabled = 'false'
@@ -231,8 +283,11 @@ catch {
     $secretsPath = Get-ProjectSecretsPath $hotelOpsCsproj
     $secrets = Read-Secrets $secretsPath
     $configured = [string]$secrets['ConnectionStrings:HotelOpsDb']
-    $outdated = $configured -and -not $env:ConnectionStrings__HotelOpsDb -and
-        (Select-String -Path (Join-Path $logs 'hotelops-api.err.log') -SimpleMatch 'schema required' -Quiet)
+    $schemaRejected = Select-String -Path (Join-Path $logs 'hotelops-api.err.log') -SimpleMatch 'schema required' -Quiet
+    if ($schemaRejected -and $databaseMode -ne 'simulation') {
+        Write-Host 'HotelOps từ chối database vì thiếu schema mà bản code HotelOps này yêu cầu. Booking không tự sửa database: cập nhật schema theo hướng dẫn của HotelOps, hoặc chỉ database khác bằng -ExistingDatabase <tên>.'
+    }
+    $outdated = $databaseMode -eq 'simulation' -and $configured -and -not $env:ConnectionStrings__HotelOpsDb -and $schemaRejected
     if (-not $outdated) { throw }
     $current = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($configured)
     if ($current.InitialCatalog -notlike "$HotelOpsDatabase*") { throw }
@@ -241,7 +296,16 @@ catch {
     "Database mô phỏng '$($current.InitialCatalog)' có schema cũ. Tạo database mới '$fresh' (database cũ được giữ nguyên) ..."
     $secrets.Remove('ConnectionStrings:HotelOpsDb')
     Save-Secrets $secretsPath $secrets
-    & (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') -HotelOpsRoot $hotelOps -SqlServer $current.DataSource -Database $fresh
+    try {
+        & (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') -HotelOpsRoot $hotelOps -SqlServer $current.DataSource -Database $fresh
+    }
+    catch {
+        # Dựng database mới thất bại thì trả lại cấu hình cũ, không để HotelOps mất connection string.
+        $secrets = Read-Secrets $secretsPath
+        $secrets['ConnectionStrings:HotelOpsDb'] = $configured
+        Save-Secrets $secretsPath $secrets
+        throw
+    }
     Start-HotelOpsApi
 }
 
@@ -272,7 +336,9 @@ if ($response.StatusCode -ne 200) {
 $rooms = @(($response.Content | ConvertFrom-Json).rooms)
 $branches = @($rooms | ForEach-Object { $_.room.branchCode } | Sort-Object -Unique)
 "Đã tích hợp, thấy $($rooms.Count) phòng ở $($branches.Count) chi nhánh. Booking: http://localhost:$BookingWebPort · HotelOps: http://localhost:$HotelOpsWebPort"
-if ((Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['Simulation:LoginPassword']) {
+if ($databaseMode -eq 'running') { 'Đăng nhập web HotelOps bằng tài khoản của database mà HotelOps đang chạy dùng.' }
+elseif ($databaseMode -in 'existing', 'configured') { 'Đăng nhập web HotelOps bằng tài khoản bạn vẫn dùng.' }
+elseif ((Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['Simulation:LoginPassword']) {
     'Đăng nhập web HotelOps: sim_manager hoặc sim_admin; lấy mật khẩu bằng pwsh -File scripts/start-integrated.ps1 -CopySimulationPassword'
 }
 if ($OpenBrowser) {

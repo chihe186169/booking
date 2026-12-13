@@ -21,12 +21,21 @@ Sau đó mở thư mục `booking` và **nhấp đúp**:
 
 Khi lỗi, cửa sổ giữ nguyên để đọc nguyên nhân; khi thành công, cửa sổ tự đóng và hai web vẫn chạy. Lần đầu có thể mất vài phút. Cách xử lý từng lỗi: [Sửa lỗi khi chạy START.bat trên máy khác](./docs/huong-dan-sua-loi-start-bat.md).
 
-Lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có; riêng khi HotelOps đã đổi schema làm database mô phỏng cũ bị từ chối, script tạo database mô phỏng mới (tên thêm hậu tố thời gian) và giữ nguyên database cũ.
+Script chọn database cho HotelOps theo thứ tự:
+
+1. HotelOps đang chạy sẵn: chỉ kết nối qua API, không đụng tới database.
+2. Database đã cấu hình cho HotelOps (biến môi trường hoặc User Secrets, không tính database mô phỏng).
+3. Database HotelOps có tài khoản, tìm thấy trên SQL Server của máy (đăng nhập Windows). Có một thì dùng; có nhiều thì hỏi một lần rồi nhớ trong User Secrets của Booking.
+4. Không có database nào: dựng database mô phỏng.
+
+Ở bước 2 và 3, đăng nhập HotelOps bằng tài khoản sẵn có, và thao tác trên Booking ghi vào dữ liệu thật của database đó. Script không sửa schema. Chỉ định tay: `-ExistingDatabase <tên>`; bỏ qua bước tìm: `-ExistingDatabase ''`. Đang chạy rồi mà muốn đổi database thì dùng `RESTART.bat`.
+
+Khi phải dựng database mô phỏng, lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có; riêng khi HotelOps đã đổi schema làm database mô phỏng cũ bị từ chối, script tạo database mô phỏng mới (tên thêm hậu tố thời gian) và giữ nguyên database cũ.
 
 | Web | Địa chỉ | Đăng nhập |
 | :--- | :--- | :--- |
 | Booking Simulator | http://localhost:5174 | Không cần |
-| HotelOps | http://localhost:5173 | `sim_manager` (vận hành) hoặc `sim_admin` (quản trị); lấy mật khẩu của máy bằng `pwsh -File scripts/start-integrated.ps1 -CopySimulationPassword` |
+| HotelOps | http://localhost:5173 | Tài khoản sẵn có trong database HotelOps của máy. Với database mô phỏng: `sim_manager` (vận hành) hoặc `sim_admin` (quản trị), lấy mật khẩu của máy bằng `pwsh -File scripts/start-integrated.ps1 -CopySimulationPassword` |
 
 Tham số dưới đây dùng với script, hoặc thêm sau tên file `.bat` khi chạy từ terminal.
 
@@ -34,7 +43,8 @@ Tham số dưới đây dùng với script, hoặc thêm sau tên file `.bat` kh
 | :--- | :--- |
 | `-Stop` / `-Restart` | Dừng, hoặc khởi động lại sau khi đổi code backend. |
 | `-HotelOpsRoot <đường dẫn>` | HotelOps không nằm cạnh thư mục này. |
-| `-SqlServer <tên>` | SQL Server không phải `localhost,1433`, `localhost` hay `.\SQLEXPRESS`. |
+| `-SqlServer <tên>` | Chỉ tìm hoặc dựng database trên instance này (mặc định script xét các instance cài trên máy và `localhost,1433`). |
+| `-ExistingDatabase <tên>` | Chỉ định database HotelOps cần dùng. |
 | `-HotelOpsBackup <file.bak>` | Khởi tạo database HotelOps từ backup thay vì dữ liệu mô phỏng. Chỉ restore vào database chưa tồn tại; SQL Server phải đọc được file. |
 
 Script không reset, restore đè hay xóa database đã có, và giữ nguyên cấu hình đã đặt. Hai API Key khác nhau thì script dừng và chỉ cách xử lý. Tác vụ nền, email và AI của HotelOps luôn tắt khi chạy bằng script. Chỉ dùng cho môi trường phát triển (HTTP trên máy cục bộ). Chi tiết luật tích hợp: [tài liệu nghiệp vụ](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md).

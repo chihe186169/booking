@@ -104,6 +104,9 @@ try {
         if ($major -lt 16) { throw "Dựng database HotelOps cần SQL Server 2022 trở lên (máy chủ '$server' là phiên bản $major)." }
         $script = (node (Join-Path $HotelOpsRoot 'deployment\render-migration.mjs') schema-only $name) -join "`n"
         if ($LASTEXITCODE -ne 0) { throw 'Không sinh được script schema HotelOps.' }
+        # Kết nối đã trỏ đúng database mới. Một patch của HotelOps có thể mang sẵn "USE [database khác]" + GO;
+        # giữ lại thì batch bị cắt đôi (lỗi cú pháp) hoặc chạy nhầm database.
+        $script = [regex]::Replace($script, '(?im)^[ \t]*USE[ \t]+\[[^\]\r\n]+\][ \t]*;?[ \t]*\r?\n[ \t]*GO[ \t]*\r?$', '')
         Invoke-Sql $master "CREATE DATABASE [$name]"
         $connection = Open-Sql $server $name
         try {
