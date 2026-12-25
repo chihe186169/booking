@@ -41,8 +41,6 @@ public sealed class RoomActionHandler(IHotelOpsGateway gateway, HotelOpsEndpoint
     private static string ToHotelOps(RoomAction action) => action switch
     {
         RoomAction.RESERVE => "reserve",
-        RoomAction.CHECK_IN => "check-in",
-        RoomAction.CHECK_OUT => "check-out",
         RoomAction.CANCEL => "cancel-reservation",
         _ => throw new DomainRuleException(ErrorCodes.ValidationError, "Thao tác không hợp lệ."),
     };

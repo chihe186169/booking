@@ -5,7 +5,7 @@ import { useResource } from './lib/use-resource'
 import { AppLayout } from './components/AppLayout'
 import { RoomBoardPage } from './pages/RoomBoardPage'
 
-const REFRESH_MS = 5000
+const REFRESH_MS = 1000
 
 /** @ears .sdd/features/booking-simulator/SPEC.md#REQ-203 */
 function App() {
@@ -18,10 +18,15 @@ function App() {
     loading.current = board.loading
   }, [board.loading])
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!loading.current) reload()
-    }, REFRESH_MS)
-    return () => window.clearInterval(timer)
+    const refresh = () => {
+      if (!document.hidden && !loading.current) reload()
+    }
+    const timer = window.setInterval(refresh, REFRESH_MS)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [reload])
 
   return (

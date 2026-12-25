@@ -30,8 +30,8 @@ const board = (error: ApiError | null = null): Resource<RoomBoard> => ({
     readAt: '2026-12-07T01:00:00Z',
     rooms: [
       item(1, 'READY', ['RESERVE']),
-      item(2, 'RESERVED', ['CHECK_IN', 'CANCEL']),
-      item(3, 'OCCUPIED', ['CHECK_OUT']),
+      item(2, 'RESERVED', ['CANCEL']),
+      item(3, 'OCCUPIED', []),
     ],
   },
   error,
@@ -46,12 +46,12 @@ afterEach(() => {
 
 describe('RoomBoardPage', () => {
   // REQ-205, AC-144, AC-145
-  it('chỉ có bốn thao tác, không có chuyển phòng hay walk-in', () => {
+  it('chỉ cho đặt và hủy phòng', () => {
     render(<RoomBoardPage board={board()} />)
-    for (const name of ['Đặt phòng', 'Check-in', 'Hủy phòng', 'Check-out']) {
+    for (const name of ['Đặt phòng', 'Hủy phòng']) {
       expect(screen.getByRole('button', { name })).toBeTruthy()
     }
-    expect(screen.queryByRole('button', { name: /chuyển phòng|walk-in/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /chuyển phòng|walk-in|check-in|check-out/i })).toBeNull()
   })
 
   // REQ-206
@@ -88,7 +88,7 @@ describe('RoomBoardPage', () => {
   it('đặt tên, đếm và lọc tình trạng phòng như HotelOps', () => {
     const maintenance = item(1, 'MAINTENANCE', [])
     maintenance.room.isBlocked = true
-    const blockedStay = item(2, 'OCCUPIED', ['CHECK_OUT'])
+    const blockedStay = item(2, 'OCCUPIED', [])
     blockedStay.room.isBlocked = true
     blockedStay.room.secondaryReadiness = 'BLOCKED'
     const resource = board()
@@ -109,7 +109,7 @@ describe('RoomBoardPage', () => {
 
   // REQ-204, AC-151
   it('ghi chi tiết nhãn thứ hai của phòng có khách', () => {
-    const cleaningStay = item(1, 'OCCUPIED', ['CHECK_OUT'])
+    const cleaningStay = item(1, 'OCCUPIED', [])
     cleaningStay.room.secondaryReadiness = 'CLEANING_IN_PROGRESS'
     const resource = board()
     resource.data!.rooms = [cleaningStay]
@@ -123,6 +123,6 @@ describe('RoomBoardPage', () => {
   // REQ-209, AC-147
   it('khóa thao tác khi đang hiển thị dữ liệu cũ do mất kết nối', () => {
     render(<RoomBoardPage board={board(new ApiError('HOTELOPS_UNREACHABLE', '', null, 502))} />)
-    expect((screen.getByRole('button', { name: 'Check-out' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Đặt phòng' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

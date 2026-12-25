@@ -40,8 +40,8 @@ public sealed class RoomUseCaseTests
     [Theory]
     [InlineData(RoomStatus.READY, false, new[] { RoomAction.RESERVE })]
     [InlineData(RoomStatus.READY, true, new RoomAction[0])]
-    [InlineData(RoomStatus.RESERVED, false, new[] { RoomAction.CHECK_IN, RoomAction.CANCEL })]
-    [InlineData(RoomStatus.OCCUPIED, false, new[] { RoomAction.CHECK_OUT })]
+    [InlineData(RoomStatus.RESERVED, false, new[] { RoomAction.CANCEL })]
+    [InlineData(RoomStatus.OCCUPIED, false, new RoomAction[0])]
     [InlineData(RoomStatus.NEEDS_CLEANING, false, new RoomAction[0])]
     [InlineData(RoomStatus.MAINTENANCE, false, new RoomAction[0])]
     [InlineData(RoomStatus.OUT_OF_SERVICE, false, new RoomAction[0])]
@@ -77,8 +77,6 @@ public sealed class RoomUseCaseTests
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-206</summary>
     [Theory]
     [InlineData(RoomAction.RESERVE, "reserve")]
-    [InlineData(RoomAction.CHECK_IN, "check-in")]
-    [InlineData(RoomAction.CHECK_OUT, "check-out")]
     [InlineData(RoomAction.CANCEL, "cancel-reservation")]
     public async Task Action_is_sent_once_with_the_row_version(RoomAction action, string expected)
     {

@@ -5,12 +5,10 @@ using BookingSimulator.Api.UseCase.Ports;
 
 namespace BookingSimulator.Api.UseCase.Rooms;
 
-/// <summary>Bốn thao tác duy nhất của Simulator.</summary>
+/// <summary>Simulator chỉ đặt và hủy đặt phòng.</summary>
 public enum RoomAction
 {
     RESERVE,
-    CHECK_IN,
-    CHECK_OUT,
     CANCEL,
 }
 
@@ -54,8 +52,7 @@ public sealed class RoomBoardQuery(IHotelOpsGateway gateway, HotelOpsEndpoint en
     public static IReadOnlyList<RoomAction> ActionsFor(HotelOpsRoomState room) => room.Status switch
     {
         Domain.Enums.RoomStatus.READY when !room.IsBlocked => [RoomAction.RESERVE],
-        Domain.Enums.RoomStatus.RESERVED => [RoomAction.CHECK_IN, RoomAction.CANCEL],
-        Domain.Enums.RoomStatus.OCCUPIED => [RoomAction.CHECK_OUT],
+        Domain.Enums.RoomStatus.RESERVED => [RoomAction.CANCEL],
         _ => [],
     };
 }

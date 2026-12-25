@@ -11,7 +11,7 @@ export const ROOM_STATUSES = [
   'OUT_OF_SERVICE',
 ] as const
 export type RoomStatus = (typeof ROOM_STATUSES)[number]
-export type RoomAction = 'RESERVE' | 'CHECK_IN' | 'CHECK_OUT' | 'CANCEL'
+export type RoomAction = 'RESERVE' | 'CANCEL'
 
 export interface Room {
   hotelOpsRoomId: number

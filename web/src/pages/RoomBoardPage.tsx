@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { CalendarPlus, LogIn, LogOut, RefreshCw, Search, X, XCircle } from 'lucide-react'
+import { CalendarPlus, RefreshCw, Search, X, XCircle } from 'lucide-react'
 import {
   api,
   toApiError,
@@ -22,16 +22,13 @@ import { ToastViewport, type Toast } from '../components/ToastViewport'
 const TOAST_MS = 6000
 const NO_FILTER: RoomFilter = { search: '', branchCode: '', floor: '', roomTypeCode: '', status: '' }
 
-const ACTION_META: Record<RoomAction, { label: string; icon: typeof LogIn; primary?: boolean }> = {
+const ACTION_META: Record<RoomAction, { label: string; icon: typeof CalendarPlus; primary?: boolean }> = {
   RESERVE: { label: 'Đặt phòng', icon: CalendarPlus, primary: true },
-  CHECK_IN: { label: 'Check-in', icon: LogIn, primary: true },
-  CHECK_OUT: { label: 'Check-out', icon: LogOut, primary: true },
   CANCEL: { label: 'Hủy phòng', icon: XCircle },
 }
 
-/** Hai thao tác khó hoàn tác phải xác nhận trước. */
+/** Xác nhận trước khi hủy đặt phòng. */
 const CONFIRM_TEXT: Partial<Record<RoomAction, string>> = {
-  CHECK_OUT: 'Phòng sẽ được trả trên HotelOps và chuyển sang chờ dọn.',
   CANCEL: 'Việc giữ phòng trên HotelOps sẽ bị hủy.',
 }
 
@@ -96,7 +93,7 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
     <>
       <PageHeader
         title="Room Board"
-        description="Trạng thái phòng đọc trực tiếp từ HotelOps."
+        description="Đặt và hủy phòng tại đây. Nhận, trả phòng và báo sự cố trên HotelOps."
         actions={
           <Button
             icon={<RefreshCw className={`size-4 ${board.loading ? 'animate-spin' : ''}`} aria-hidden />}
@@ -275,7 +272,8 @@ function RoomTile({
   disabled: boolean
   onAction: (item: RoomBoardItem, action: RoomAction) => void
 }) {
-  const { room, availableActions } = item
+  const { room } = item
+  const availableActions = item.availableActions.filter((action) => action === 'RESERVE' || action === 'CANCEL')
 
   return (
     <li className="relative flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
