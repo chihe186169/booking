@@ -31,6 +31,18 @@ export function filterRooms(items: RoomBoardItem[], filter: RoomFilter): RoomBoa
   )
 }
 
+const roomTypeNames = new Map([
+  ['standard', 'Tiêu chuẩn'],
+  ['suite', 'Phòng cao cấp'],
+  ['deluxe', 'Cao cấp'],
+  ['superior', 'Nâng cao'],
+])
+
+export function roomTypeLabel(room: Room) {
+  const name = room.roomTypeName?.trim() || room.roomTypeCode
+  return roomTypeNames.get(name.toLowerCase()) ?? name
+}
+
 /** Tùy chọn bộ lọc `[giá trị, nhãn]`, lấy từ toàn bộ phòng. */
 export function roomOptions(items: RoomBoardItem[]) {
   const unique = (pairs: [string, string][]) =>
@@ -38,7 +50,7 @@ export function roomOptions(items: RoomBoardItem[]) {
   return {
     branches: unique(items.map(({ room }) => [room.branchCode, room.branchName || room.branchCode])),
     floors: unique(items.map(({ room }) => [String(room.floor), room.floorName || `Tầng ${room.floor}`])),
-    types: unique(items.map(({ room }) => [room.roomTypeCode, room.roomTypeName || room.roomTypeCode])),
+    types: unique(items.map(({ room }) => [room.roomTypeCode, roomTypeLabel(room)])),
   }
 }
 

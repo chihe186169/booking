@@ -1,7 +1,7 @@
 import type { RoomStatus } from './api-client'
 
 /** Màu trạng thái chỉ dùng cho badge và dải màu; nền vẫn trung tính. */
-export type Tone = 'neutral' | 'success' | 'warn' | 'danger' | 'info' | 'sand'
+export type Tone = 'neutral' | 'success' | 'warn' | 'danger' | 'info' | 'violet'
 
 export const TONE_CLASS: Record<Tone, string> = {
   neutral: 'bg-sunken text-muted ring-line-strong',
@@ -9,7 +9,7 @@ export const TONE_CLASS: Record<Tone, string> = {
   warn: 'bg-warn-soft text-warn ring-warn/35',
   danger: 'bg-danger-soft text-danger ring-danger/30',
   info: 'bg-sky-50 text-sky-800 ring-sky-700/25',
-  sand: 'bg-yellow-50 text-yellow-800 ring-yellow-700/30',
+  violet: 'bg-[#e1cbff] text-[#502384] ring-[#502384]/30',
 }
 
 export const TONE_STRIP: Record<Tone, string> = {
@@ -18,13 +18,13 @@ export const TONE_STRIP: Record<Tone, string> = {
   warn: 'bg-warn',
   danger: 'bg-danger',
   info: 'bg-sky-600',
-  sand: 'bg-yellow-600',
+  violet: 'bg-[#502384]',
 }
 
 /** Tên và màu theo màn "Tình trạng phòng" của HotelOps. */
 export const ROOM_STATUS_META: Record<RoomStatus, { label: string; tone: Tone }> = {
   READY: { label: 'Sẵn sàng', tone: 'success' },
-  RESERVED: { label: 'Đã đặt', tone: 'sand' },
+  RESERVED: { label: 'Đã đặt', tone: 'violet' },
   OCCUPIED: { label: 'Có khách', tone: 'info' },
   NEEDS_CLEANING: { label: 'Cần dọn dẹp', tone: 'warn' },
   MAINTENANCE: { label: 'Bảo trì', tone: 'danger' },

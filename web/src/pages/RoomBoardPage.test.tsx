@@ -45,6 +45,20 @@ afterEach(() => {
 })
 
 describe('RoomBoardPage', () => {
+  it('dùng nhãn tiếng Việt và phân biệt Đã đặt với Cần dọn dẹp như HotelOps', () => {
+    render(<RoomBoardPage board={board()} />)
+    expect(screen.getByRole('heading', { name: 'Tình trạng phòng' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Tiêu chuẩn' })).toBeTruthy()
+    const tile = screen.getByText('102').closest('li')!
+    expect(tile.textContent).toContain('Tiêu chuẩn')
+    expect(tile.textContent).toContain('Lượt 0')
+    const counts = within(screen.getByRole('region', { name: 'Thống kê trạng thái phòng' }))
+    const reserved = counts.getByRole('button', { name: /Đã đặt/ })
+    expect(reserved.className).toContain('bg-[#e1cbff]')
+    expect(within(tile).getByText('Đã đặt').className).toContain('bg-[#e1cbff]')
+    expect(counts.getByRole('button', { name: /Cần dọn dẹp/ }).className).not.toContain('bg-[#e1cbff]')
+  })
+
   // REQ-205, AC-144, AC-145
   it('chỉ cho đặt và hủy phòng', () => {
     render(<RoomBoardPage board={board()} />)

@@ -9,7 +9,7 @@ import {
   type RoomBoardItem,
 } from '../lib/api-client'
 import { formatDateTime, readinessMeta, ROOM_STATUS_META, TONE_CLASS, TONE_STRIP } from '../lib/labels'
-import { filterRooms, groupCounts, roomOptions, STATUS_GROUPS, type RoomFilter } from '../lib/rooms'
+import { filterRooms, groupCounts, roomOptions, roomTypeLabel, STATUS_GROUPS, type RoomFilter } from '../lib/rooms'
 import { controlBase, labelClass } from '../lib/styles'
 import type { Resource } from '../lib/use-resource'
 import { PageHeader } from '../components/AppLayout'
@@ -92,7 +92,7 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
   return (
     <>
       <PageHeader
-        title="Room Board"
+        title="Tình trạng phòng"
         description="Đặt và hủy phòng tại đây. Nhận, trả phòng và báo sự cố trên HotelOps."
         actions={
           <Button
@@ -282,11 +282,11 @@ function RoomTile({
         <div className="flex items-baseline justify-between gap-3">
           <span className="num text-xl font-semibold tracking-tight">{room.roomCode}</span>
           <span className="num shrink-0 text-xs text-muted" title="Số lượt quay vòng phòng">
-            Turnover <span className="font-semibold text-ink">{room.turnoverNo}</span>
+            Lượt <span className="font-semibold text-ink">{room.turnoverNo}</span>
           </span>
         </div>
         <p className="mt-0.5 text-xs text-muted">
-          {room.roomTypeName || room.roomTypeCode} · {room.floorName || `Tầng ${room.floor}`} · {room.capacity} khách ·{' '}
+          {roomTypeLabel(room)} · {room.floorName || `Tầng ${room.floor}`} · {room.capacity} khách ·{' '}
           {room.branchName || room.branchCode}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">

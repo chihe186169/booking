@@ -4,7 +4,7 @@ import { BedDouble, Hotel, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import type { ApiError } from '../lib/api-client'
 
 const NAV = [
-  { to: '/', label: 'Room Board', icon: BedDouble, end: true },
+  { to: '/', label: 'Tình trạng phòng', icon: BedDouble, end: true },
 ]
 
 interface Connection {
