@@ -25,10 +25,10 @@ Script chọn database cho HotelOps theo thứ tự:
 
 1. HotelOps đang chạy sẵn: chỉ kết nối qua API, không đụng tới database.
 2. Database đã cấu hình cho HotelOps (biến môi trường hoặc User Secrets, không tính database mô phỏng).
-3. Database HotelOps có tài khoản, tìm thấy trên SQL Server của máy (đăng nhập Windows). Có một thì dùng; có nhiều thì hỏi một lần rồi nhớ trong User Secrets của Booking.
+3. Database HotelOps có tài khoản, tìm thấy trên SQL Server của máy (đăng nhập Windows). Script thử từng database bằng chính HotelOps hiện tại và bỏ database có schema cũ hơn code HotelOps. Còn một thì dùng; còn nhiều thì hỏi một lần (nhập số) rồi nhớ trong User Secrets của Booking.
 4. Không có database nào: dựng database mô phỏng.
 
-Ở bước 2 và 3, đăng nhập HotelOps bằng tài khoản sẵn có, và thao tác trên Booking ghi vào dữ liệu thật của database đó. Script không sửa schema. Chỉ định tay: `-ExistingDatabase <tên>`; bỏ qua bước tìm: `-ExistingDatabase ''`. Đang chạy rồi mà muốn đổi database thì dùng `RESTART.bat`.
+Ở bước 2 và 3, đăng nhập HotelOps bằng tài khoản sẵn có, và thao tác trên Booking ghi vào dữ liệu thật của database đó. Script không sửa schema. Chỉ định tay: `-ExistingDatabase <tên>`; dùng database mô phỏng: `-UseSimulationDatabase`. Nếu HotelOps từ chối database vì thiếu schema mới của HotelOps, script chỉ báo và gợi ý cách xử lý, không tự sửa database. Đang chạy rồi mà muốn đổi database thì dùng `RESTART.bat`.
 
 Khi phải dựng database mô phỏng, lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có; riêng khi HotelOps đã đổi schema làm database mô phỏng cũ bị từ chối, script tạo database mô phỏng mới (tên thêm hậu tố thời gian) và giữ nguyên database cũ.
 
@@ -45,6 +45,7 @@ Tham số dưới đây dùng với script, hoặc thêm sau tên file `.bat` kh
 | `-HotelOpsRoot <đường dẫn>` | HotelOps không nằm cạnh thư mục này. |
 | `-SqlServer <tên>` | Chỉ tìm hoặc dựng database trên instance này (mặc định script xét các instance cài trên máy và `localhost,1433`). |
 | `-ExistingDatabase <tên>` | Chỉ định database HotelOps cần dùng. |
+| `-UseSimulationDatabase` | Bỏ qua database có sẵn, dùng database mô phỏng (`sim_admin`, `sim_manager`). |
 | `-HotelOpsBackup <file.bak>` | Khởi tạo database HotelOps từ backup thay vì dữ liệu mô phỏng. Chỉ restore vào database chưa tồn tại; SQL Server phải đọc được file. |
 
 Script không reset, restore đè hay xóa database đã có, và giữ nguyên cấu hình đã đặt. Hai API Key khác nhau thì script dừng và chỉ cách xử lý. Tác vụ nền, email và AI của HotelOps luôn tắt khi chạy bằng script. Chỉ dùng cho môi trường phát triển (HTTP trên máy cục bộ). Chi tiết luật tích hợp: [tài liệu nghiệp vụ](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md).

@@ -15,7 +15,7 @@ Database của HotelOps được chọn theo thứ tự: (1) HotelOps API đang 
 (3) database HotelOps tìm thấy trên SQL Server của máy: một thì dùng, nhiều thì hỏi một lần và nhớ;
 (4) không có thì dựng database mô phỏng. Database tìm được chỉ truyền cho HotelOps qua biến môi trường của tiến
 trình: không ghi cấu hình HotelOps, không dựng hay sửa schema. -ExistingDatabase <tên> chỉ định database;
--ExistingDatabase '' bỏ qua bước tìm.
+-UseSimulationDatabase bỏ qua bước tìm và dùng database mô phỏng.
 -CopySimulationPassword chép mật khẩu của sim_admin/sim_manager (web HotelOps) vào clipboard.
 -OpenBrowser mở hai web bằng trình duyệt mặc định sau khi đã tích hợp (START.bat và RESTART.bat dùng).
 Log nằm ngoài repository, trong %LOCALAPPDATA%\booking-hotelops-integrated.
@@ -26,6 +26,7 @@ param(
     [string]$HotelOpsDatabase = 'HotelOpsCompactSimulationTest',
     [string]$HotelOpsBackup,
     [string]$ExistingDatabase,
+    [switch]$UseSimulationDatabase,
     [int]$HotelOpsApiPort = 5081,
     [int]$HotelOpsWebPort = 5173,
     [int]$BookingApiPort = 5220,
@@ -149,13 +150,26 @@ $configuredIsOwn = $configured -and $configuredName -notlike "$HotelOpsDatabase*
 
 $hotelOpsConnection = @{}
 $databaseMode = 'simulation'
+$discovered = @()
+
+function Use-HotelOpsDatabase($chosen) {
+    # Chỉ truyền cho tiến trình HotelOps qua biến môi trường; nhớ lựa chọn ở User Secrets của Booking.
+    $script:databaseMode = 'existing'
+    $script:hotelOpsConnection.ConnectionStrings__HotelOpsDb = "Server=$($chosen.Server);Database=$($chosen.Database);Integrated Security=True;TrustServerCertificate=True"
+    $memory = Read-Secrets $bookingSecretsPath
+    $memory['Integration:HotelOps:DatabaseServer'] = $chosen.Server
+    $memory['Integration:HotelOps:Database'] = $chosen.Database
+    Save-Secrets $bookingSecretsPath $memory
+    "HotelOps dùng database '$($chosen.Database)' trên '$($chosen.Server)' (không ghi cấu hình HotelOps, không sửa schema)."
+}
+
 if (Get-PortOwner $HotelOpsApiPort) {
     $databaseMode = 'running'
     "HotelOps đang chạy ở cổng ${HotelOpsApiPort}: chỉ kết nối qua API, không kiểm tra hay chọn database."
 }
 else {
     $askSimulation = $HotelOpsBackup -or $PSBoundParameters.ContainsKey('HotelOpsDatabase') -or
-        ($PSBoundParameters.ContainsKey('ExistingDatabase') -and -not $ExistingDatabase)
+        $UseSimulationDatabase
     $chosen = $null
     if ($env:ConnectionStrings__HotelOpsDb) { $databaseMode = if ($configuredIsOwn) { 'configured' } else { 'simulation' } }
     elseif (-not $askSimulation -and ($ExistingDatabase -or -not $configuredIsOwn)) {
@@ -166,21 +180,17 @@ else {
         if ($ExistingDatabase -and -not $found) {
             throw "Không thấy database HotelOps '$ExistingDatabase' có tài khoản trên $($servers -join ', '). Kiểm tra tên, hoặc thêm -SqlServer <tên>."
         }
-        $memory = Read-Secrets $bookingSecretsPath
-        $chosen = Select-HotelOpsDatabase $found $memory['Integration:HotelOps:DatabaseServer'] $memory['Integration:HotelOps:Database']
+        if ($ExistingDatabase) { $chosen = $found | Select-Object -First 1 }
+        elseif ($found.Count -gt 0) {
+            # Database nào dùng được phụ thuộc code HotelOps hiện tại: kiểm tra sau khi build, bằng chính HotelOps.
+            $discovered = $found
+            $databaseMode = 'discover'
+        }
     }
     elseif ($configuredIsOwn) { $databaseMode = 'configured' }
 
-    if ($chosen) {
-        # Chỉ truyền cho tiến trình HotelOps qua biến môi trường; nhớ lựa chọn ở User Secrets của Booking.
-        $databaseMode = 'existing'
-        $hotelOpsConnection.ConnectionStrings__HotelOpsDb = "Server=$($chosen.Server);Database=$($chosen.Database);Integrated Security=True;TrustServerCertificate=True"
-        $memory = Read-Secrets $bookingSecretsPath
-        $memory['Integration:HotelOps:DatabaseServer'] = $chosen.Server
-        $memory['Integration:HotelOps:Database'] = $chosen.Database
-        Save-Secrets $bookingSecretsPath $memory
-        "HotelOps dùng database '$($chosen.Database)' trên '$($chosen.Server)' (không ghi cấu hình HotelOps, không sửa schema)."
-    }
+    if ($chosen) { Use-HotelOpsDatabase $chosen }
+    elseif ($databaseMode -eq 'discover') { "Tìm thấy $($discovered.Count) database HotelOps trên máy; sẽ kiểm tra database nào tương thích với code HotelOps hiện tại." }
     else {
         if ($databaseMode -eq 'configured') {
             # Database người dùng đã cấu hình: chỉ kiểm tra mở được, không đổi gì.
@@ -263,6 +273,30 @@ $development = @{ ASPNETCORE_ENVIRONMENT = 'Development'; DOTNET_ENVIRONMENT = '
 
 Build-Project $HotelOpsApiPort $hotelOpsCsproj
 $hotelOpsOutput = Join-Path $hotelOps 'src\HotelOps.Api\bin\Debug\net10.0'
+
+if ($databaseMode -eq 'discover') {
+    $probePort = $HotelOpsApiPort + 10
+    if (Get-PortOwner $probePort) { throw "Cổng $probePort (dùng để kiểm tra database) đang bị chiếm. Giải phóng cổng hoặc chỉ định database bằng -ExistingDatabase <tên>." }
+    $keys = Join-Path $hotelOps 'artifacts\local-runtime\Development-keys'
+    $accepted = @()
+    foreach ($candidate in $discovered) {
+        $connection = "Server=$($candidate.Server);Database=$($candidate.Database);Integrated Security=True;TrustServerCertificate=True"
+        if (Test-HotelOpsAcceptsDatabase $hotelOpsOutput $connection $probePort $keys) { $accepted += $candidate }
+        else { Write-Host "Bỏ qua '$($candidate.Database)': HotelOps hiện tại từ chối schema của database này." }
+    }
+    if ($accepted.Count -gt 0) {
+        $memory = Read-Secrets $bookingSecretsPath
+        Use-HotelOpsDatabase (Select-HotelOpsDatabase $accepted $memory['Integration:HotelOps:DatabaseServer'] $memory['Integration:HotelOps:Database'])
+    }
+    else {
+        Write-Host ''
+        Write-Host 'Không database HotelOps nào trên máy có đủ schema mà code HotelOps hiện tại yêu cầu (HotelOps\database\patches). Booking không tự sửa database của HotelOps.'
+        Write-Host 'Muốn dùng tài khoản cũ: nâng schema database theo quy trình migration của HotelOps (sao lưu trước), hoặc đưa code HotelOps về bản khớp với database, rồi chạy RESTART.bat.'
+        Write-Host ''
+        $databaseMode = 'simulation'
+        & (Join-Path $PSScriptRoot 'initialize-hotelops-database.ps1') -HotelOpsRoot $hotelOps -SqlServer $discovered[0].Server -Database $HotelOpsDatabase
+    }
+}
 function Start-HotelOpsApi {
     Start-Service-OnPort $HotelOpsApiPort 'hotelops-api' 'dotnet' @(('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', $baseUrl) $hotelOpsOutput ($development + $hotelOpsConnection + @{
         AllowedHosts = 'localhost;127.0.0.1'
@@ -276,21 +310,32 @@ function Start-HotelOpsApi {
     }) "$baseUrl/health"
 }
 
-try { Start-HotelOpsApi }
-catch {
+$schemaPattern = '(schema|contract) required'   # HotelOps đổi nội dung thông báo theo từng contract.
+function Test-SchemaRejected { Select-String -Path (Join-Path $logs 'hotelops-api.err.log') -Pattern $schemaPattern -Quiet }
+
+$started = $false
+try { Start-HotelOpsApi; $started = $true } catch { $startError = $_ }
+
+if (-not $started) {
     # HotelOps đổi schema thì database mô phỏng tạo từ trước bị từ chối. Chỉ database mô phỏng do script quản lý
     # mới được thay, bằng một database mới; database cũ giữ nguyên, database khác không đụng tới.
     $secretsPath = Get-ProjectSecretsPath $hotelOpsCsproj
     $secrets = Read-Secrets $secretsPath
     $configured = [string]$secrets['ConnectionStrings:HotelOpsDb']
-    $schemaRejected = Select-String -Path (Join-Path $logs 'hotelops-api.err.log') -SimpleMatch 'schema required' -Quiet
+    $schemaRejected = Test-SchemaRejected
     if ($schemaRejected -and $databaseMode -ne 'simulation') {
-        Write-Host 'HotelOps từ chối database vì thiếu schema mà bản code HotelOps này yêu cầu. Booking không tự sửa database: cập nhật schema theo hướng dẫn của HotelOps, hoặc chỉ database khác bằng -ExistingDatabase <tên>.'
+        Write-Host ''
+        Write-Host 'HotelOps từ chối database đang dùng: database này chưa có đủ schema mà code HotelOps hiện tại yêu cầu (các patch mới trong HotelOps\database\patches).'
+        Write-Host 'Booking không tự sửa database của HotelOps. Chọn một trong các cách:'
+        Write-Host '  1. Nâng schema database theo quy trình migration của HotelOps (sao lưu trước), rồi chạy lại RESTART.bat.'
+        Write-Host '  2. Đưa code HotelOps về đúng phiên bản khớp với database này (git checkout bên HotelOps), rồi chạy lại RESTART.bat.'
+        Write-Host '  3. Chỉ để thử tích hợp: .\RESTART.bat -UseSimulationDatabase -- dùng database mô phỏng dựng từ code HotelOps hiện tại (chỉ có sim_admin, sim_manager).'
+        Write-Host ''
     }
     $outdated = $databaseMode -eq 'simulation' -and $configured -and -not $env:ConnectionStrings__HotelOpsDb -and $schemaRejected
-    if (-not $outdated) { throw }
+    if (-not $outdated) { throw $startError }
     $current = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($configured)
-    if ($current.InitialCatalog -notlike "$HotelOpsDatabase*") { throw }
+    if ($current.InitialCatalog -notlike "$HotelOpsDatabase*") { throw $startError }
 
     $fresh = '{0}_{1:yyyyMMddHHmmss}' -f $HotelOpsDatabase, (Get-Date)
     "Database mô phỏng '$($current.InitialCatalog)' có schema cũ. Tạo database mới '$fresh' (database cũ được giữ nguyên) ..."
@@ -301,10 +346,11 @@ catch {
     }
     catch {
         # Dựng database mới thất bại thì trả lại cấu hình cũ, không để HotelOps mất connection string.
+        $failure = $_
         $secrets = Read-Secrets $secretsPath
         $secrets['ConnectionStrings:HotelOpsDb'] = $configured
         Save-Secrets $secretsPath $secrets
-        throw
+        throw $failure
     }
     Start-HotelOpsApi
 }

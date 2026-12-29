@@ -103,7 +103,9 @@ try {
         $major = [int](Invoke-Sql $master "SELECT CONVERT(int,SERVERPROPERTY('ProductMajorVersion'))")
         if ($major -lt 16) { throw "Dựng database HotelOps cần SQL Server 2022 trở lên (máy chủ '$server' là phiên bản $major)." }
         $script = (node (Join-Path $HotelOpsRoot 'deployment\render-migration.mjs') schema-only $name) -join "`n"
-        if ($LASTEXITCODE -ne 0) { throw 'Không sinh được script schema HotelOps.' }
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Không sinh được script schema HotelOps. HotelOps bản mới chỉ cho dựng schema rỗng trong Docker CI (Linux), nên không dựng được database mô phỏng trên Windows. Dùng database HotelOps đã có đủ schema, hoặc restore backup bằng -HotelOpsBackup <file.bak>.'
+        }
         # Kết nối đã trỏ đúng database mới. Một patch của HotelOps có thể mang sẵn "USE [database khác]" + GO;
         # giữ lại thì batch bị cắt đôi (lỗi cú pháp) hoặc chạy nhầm database.
         $script = [regex]::Replace($script, '(?im)^[ \t]*USE[ \t]+\[[^\]\r\n]+\][ \t]*;?[ \t]*\r?\n[ \t]*GO[ \t]*\r?$', '')

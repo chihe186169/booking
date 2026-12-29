@@ -91,3 +91,41 @@ function Select-HotelOpsDatabase([object[]]$found, [string]$rememberedServer, [s
     }
     throw "Chưa chọn được database HotelOps. $hint"
 }
+
+# Hỏi chính HotelOps (bản code hiện tại) xem có chấp nhận database này không: khởi động API tạm ở cổng thăm dò
+# rồi tắt. SchemaGate của HotelOps chỉ đọc, không đổi schema hay dữ liệu. Chỉ tắt tiến trình do hàm này mở.
+function Test-HotelOpsAcceptsDatabase([string]$hotelOpsOutput, [string]$connectionString, [int]$port, [string]$keysPath) {
+    $variables = @{
+        ConnectionStrings__HotelOpsDb = $connectionString
+        ASPNETCORE_ENVIRONMENT = 'Development'; DOTNET_ENVIRONMENT = 'Development'
+        AllowedHosts = 'localhost;127.0.0.1'
+        Compact__WorkerEnabled = 'false'; Compact__CleaningOverdueEnabled = 'false'; Compact__AutoEndShiftsEnabled = 'false'
+        Email__Enabled = 'false'; Email__AllowLiveDelivery = 'false'; Email__DataProtectionKeysPath = $keysPath
+        AI__Enabled = 'false'
+    }
+    $saved = @{}
+    $process = $null
+    try {
+        foreach ($key in $variables.Keys) {
+            $saved[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key, [string]$variables[$key])
+        }
+        $process = Start-Process -FilePath 'dotnet' -WorkingDirectory $hotelOpsOutput -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput ([IO.Path]::GetTempFileName()) -RedirectStandardError ([IO.Path]::GetTempFileName()) `
+            -ArgumentList ('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', "http://127.0.0.1:$port"
+    }
+    finally {
+        foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
+    }
+    try {
+        foreach ($attempt in 1..60) {
+            if ($process.HasExited) { return $false }
+            try { Invoke-WebRequest "http://127.0.0.1:$port/health" -TimeoutSec 2 | Out-Null; return $true }
+            catch { Start-Sleep -Milliseconds 500 }
+        }
+        return $false
+    }
+    finally {
+        if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Confirm:$false; [void]$process.WaitForExit(10000) }
+    }
+}
