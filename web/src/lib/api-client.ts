@@ -25,19 +25,38 @@ export interface Room {
   capacity: number
   status: RoomStatus
   isBlocked: boolean
-  turnoverNo: number
   cleaningStatus: string | null
   secondaryReadiness: string | null
+}
+
+/** Vòng đời yêu cầu: chờ HotelOps đến lấy, rồi HotelOps báo đã áp dụng hoặc từ chối. */
+export type SyncStatus = 'PENDING_SYNC' | 'APPLIED' | 'REJECTED'
+
+export interface SyncRequest {
+  requestId: string
+  roomId: number
+  action: RoomAction
+  rowVersion: string
+  status: SyncStatus
+  createdAt: string
+  resolvedAt: string | null
+  errorCode: string | null
+  message: string | null
 }
 
 export interface RoomBoardItem {
   room: Room
   rowVersion: string
   availableActions: RoomAction[]
+  /** Yêu cầu đang chờ HotelOps hoặc vừa bị từ chối; null nếu phòng không có gì cần báo. */
+  sync: SyncRequest | null
 }
 
 export interface RoomBoard {
+  /** Lúc HotelOps đẩy danh sách phòng gần nhất sang Booking. */
   readAt: string
+  /** Danh sách phòng đã cũ quá ngưỡng cho phép: bảng vẫn hiện nhưng khóa mọi thao tác. */
+  stale: boolean
   rooms: RoomBoardItem[]
 }
 
@@ -45,9 +64,8 @@ export interface RoomBoard {
 
 const ERROR_TITLES: Record<string, string> = {
   VALIDATION_ERROR: 'Dữ liệu không hợp lệ',
-  HOTELOPS_UNREACHABLE: 'Không kết nối được HotelOps',
-  HOTELOPS_REJECTED: 'HotelOps từ chối yêu cầu',
-  HOTELOPS_RESULT_UNKNOWN: 'Chưa rõ kết quả',
+  ROOMS_NOT_SYNCED: 'HotelOps chưa đẩy danh sách phòng',
+  SYNC_PENDING: 'Phòng đang chờ HotelOps đồng bộ',
   INTERNAL_ERROR: 'Lỗi hệ thống Simulator',
   NETWORK_ERROR: 'Không kết nối được API Simulator',
 }
@@ -113,6 +131,7 @@ http.interceptors.response.use(
 
 export const api = {
   rooms: () => http.get<RoomBoard>('/api/rooms').then((r) => r.data),
+  /** Chỉ ghi nhận yêu cầu (202); HotelOps tự đến lấy và báo kết quả sau. */
   act: (roomId: number, action: RoomAction, rowVersion: string) =>
-    http.post<void>(`/api/rooms/${roomId}/actions`, { action, rowVersion }).then(() => undefined),
+    http.post<SyncRequest>(`/api/rooms/${roomId}/actions`, { action, rowVersion }).then((r) => r.data),
 }

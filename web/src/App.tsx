@@ -32,7 +32,7 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AppLayout error={board.error} connected={board.data !== null} />}>
+        <Route element={<AppLayout />}>
           <Route index element={<RoomBoardPage board={board} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

@@ -1,12 +1,145 @@
 # SPEC — Lightweight Booking Simulator
 
+## v6.x — HotelOps chủ động: đẩy phòng và đồng bộ yêu cầu sang Booking (một chiều)
+
+| Trường | Giá trị |
+| :--- | :--- |
+| Version | `6.0.0` |
+| Status | `DRAFT — PENDING HUMAN REVIEW` (code đã làm theo bản nháp này; chưa được Human duyệt) |
+| Hiệu lực | Bổ sung và thay thế một phần mục v5.x bên dưới: **thay thế** REQ-203 (nguồn đọc phòng), REQ-206, REQ-207, REQ-208, REQ-209 (điều kiện lỗi), câu "Simulator không lưu dữ liệu" của Phạm vi và mọi nội dung về "gọi HotelOps"; REQ-204, 205, 210 còn hiệu lực. Mục v5.x giữ nguyên làm tham chiếu |
+| Architecture Profile | `.sdd/architecture-profile.md` v2.0.0 không thêm package hay database, **nhưng dòng "Tích hợp: REST một chiều gọi đi từ Simulator tới HotelOps" và mục "Dữ liệu HotelOps" của profile không còn đúng**; cần Human cập nhật profile và `CLAUDE.md` |
+| Breaking change | Booking không còn gọi HotelOps; bỏ cấu hình `Integration:HotelOps:*`; `POST /api/rooms/{roomId}/actions` trả `202` thay vì `204`; `RoomBoard` thêm `stale`, `readAt` là lúc HotelOps đẩy; bỏ `turnoverNo` khỏi phòng; mã lỗi `HOTELOPS_UNREACHABLE`, `HOTELOPS_REJECTED`, `HOTELOPS_RESULT_UNKNOWN` bị thay bằng mã mới |
+
+### Quyết định của Human (nguyên văn)
+
+- "hiện tại tôi muốn hotelops call api sang booking để lấy trạng thái, không cho booking gửi post sang Hotelops nữa"
+- "Viết api bên con booking. Rồi con hotel ops call api của con booking đồng bộ trạng thái"
+- "Khi tạo book thì cần chờ con hotel ops đồng bộ nữa"
+- "chuyển hẳn sang HotelOps đẩy cả danh sách phòng sang Booking, Booking không được phép gọi sang HotelOps"
+- "xóa cả những phần được khoanh đỏ, các số lần ở từng phòng xóa hết cho tôi" (bỏ dòng mô tả dưới tiêu đề, nút "Làm mới", chỉ báo "Đã kết nối HotelOps" ở thanh bên và số "Lượt" ở từng phòng)
+
+### Phạm vi
+
+Mọi lời gọi giữa hai hệ thống do **HotelOps** khởi xướng. Simulator không mở kết nối ra ngoài, không giữ địa chỉ hay khóa của HotelOps. HotelOps đẩy toàn bộ danh sách phòng sang Simulator; người vận hành đặt hoặc hủy phòng chỉ tạo một **yêu cầu chờ đồng bộ**; HotelOps lấy yêu cầu, tự quyết định hợp lệ (kể cả kiểm tra `rowVersion`) rồi báo kết quả. HotelOps vẫn là nơi duy nhất quyết định trạng thái phòng.
+
+Simulator giữ **danh sách phòng và yêu cầu đồng bộ trong bộ nhớ tiến trình**: không database, không file, mất khi API khởi động lại (giả định của Agent, chưa được Human xác nhận; Human chưa trả lời câu hỏi chọn nơi lưu). Phần code phía HotelOps gọi API này nằm ngoài repository này.
+
+### Functional Requirements
+
+**REQ-211** — *Event-driven*
+
+> **WHEN** người vận hành chọn "Đặt phòng" hoặc "Hủy phòng", **the Booking Simulator SHALL** tạo một yêu cầu `PENDING_SYNC` mang mã yêu cầu, mã phòng, thao tác và `rowVersion` đang hiển thị, trả `202` kèm yêu cầu đó, và không gửi bất kỳ yêu cầu nào sang HotelOps.
+
+> **IF** phòng đã có một yêu cầu `PENDING_SYNC`, **THEN the Booking Simulator SHALL** từ chối yêu cầu mới bằng `409` `SYNC_PENDING` và không tạo thêm.
+
+**REQ-212** — *Event-driven*
+
+> **WHEN** HotelOps gọi `GET /api/sync/requests`, **the Booking Simulator SHALL** trả các yêu cầu theo thứ tự tạo, cũ trước; không chỉ định `status` thì chỉ trả yêu cầu `PENDING_SYNC`, chỉ định `PENDING_SYNC`, `APPLIED` hoặc `REJECTED` thì trả đúng nhóm đó. Yêu cầu `PENDING_SYNC` chỉ được trả sau khi đã tạo đủ độ trễ đồng bộ (REQ-219).
+
+**REQ-213** — *Event-driven*
+
+> **WHEN** HotelOps gọi `PUT /api/sync/requests/{requestId}/result` với `outcome` là `APPLIED` hoặc `REJECTED` (kèm `errorCode` tối đa 64 ký tự và `message` tối đa 300 ký tự khi từ chối), **the Booking Simulator SHALL** ghi kết quả, mở lại phòng cho yêu cầu mới và trả `204`.
+
+- Báo lặp đúng kết quả đã ghi trả `204`, không đổi gì.
+- `outcome` thiếu, là `PENDING_SYNC` hoặc không đọc được, hoặc chuỗi quá dài: `400` `VALIDATION_ERROR`, yêu cầu vẫn `PENDING_SYNC`.
+- Yêu cầu không tồn tại: `404` `SYNC_REQUEST_NOT_FOUND`. Yêu cầu đã có kết quả khác: `409` `SYNC_RESULT_CONFLICT`, giữ kết quả cũ.
+- Kết quả `APPLIED` không mang `errorCode` hay `message`.
+
+**REQ-214** — *State-driven*
+
+> **WHILE** phòng có yêu cầu đang đồng bộ, **the Booking Simulator SHALL** không cho thao tác nào trên phòng đó và **SHALL NOT** hiện nhãn, dòng chữ hay thông báo "chờ HotelOps đồng bộ" nào; yêu cầu `REJECTED` hiện lý do trong 10 phút sau khi nhận kết quả, phòng trở về trạng thái HotelOps và được thao tác lại; yêu cầu `APPLIED` không hiện gì.
+
+**REQ-215** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** chỉ phục vụ API đồng bộ (`/api/sync/*`) cho người gửi đúng khóa trong header `X-Booking-Sync-Key` (so sánh thời gian cố định), lấy khóa từ cấu hình phía server (`Integration:BookingSync:ApiKey`), không đưa khóa vào giao diện, response hay log; thiếu hoặc sai khóa thì trả `401` `SYNC_KEY_REJECTED`, chưa cấu hình khóa thì trả `503` `SYNC_NOT_CONFIGURED` cho mọi lời gọi.
+
+**REQ-216** — *Event-driven*
+
+> **WHEN** HotelOps gọi `PUT /api/sync/rooms` với danh sách `rooms`, **the Booking Simulator SHALL** thay toàn bộ danh sách phòng đang giữ bằng danh sách mới, ghi lại lúc nhận, quy đổi `operationalStatus` và `readiness` gốc của HotelOps sang trạng thái hiển thị theo REQ-204, và trả `204`.
+
+- Mỗi phòng bắt buộc có `roomId` (số dương), `branchCode`, `code`, `operationalStatus`, `readiness`, `rowVersion`; các trường `branchId`, `branchName`, `isBlocked`, `floor`, `floorNumber`, `roomTypeCode`, `roomTypeName`, `capacity`, `cleaningStatus` là tùy chọn.
+- Danh sách rỗng là hợp lệ và xóa hết phòng. Tối đa 5000 phòng; `roomId` không được trùng.
+- Thiếu `rooms`, phòng rỗng, thiếu hoặc sai trường bắt buộc, số âm, trùng `roomId`, quá số lượng hoặc body không đọc được: `400` `VALIDATION_ERROR` nêu phòng thứ mấy và trường nào sai, **không đổi gì** — Simulator giữ nguyên lần đẩy trước.
+
+**REQ-217** — *Ubiquitous*
+
+> **The Booking Simulator SHALL NOT** mở kết nối mạng ra bất kỳ hệ thống nào, kể cả khi cấu hình `Integration:HotelOps:*` của bản cũ còn trên máy; các cấu hình đó bị bỏ qua.
+
+**REQ-218** — *Ubiquitous*
+
+> **The Booking Simulator SHALL** hiển thị Room Board chỉ gồm tiêu đề "Tình trạng phòng", bộ lọc, số đếm và các thẻ phòng, không có dòng mô tả dưới tiêu đề, nút "Làm mới", chỉ báo kết nối HotelOps ở thanh bên hay số lượt quay vòng của từng phòng; bảng tự cập nhật định kỳ.
+
+**REQ-219** — *State-driven*
+
+> **WHILE** `Integration:BookingSync:DelaySeconds` (0 đến 60, mặc định 3; ngoài khoảng thì dùng 3) lớn hơn 0, **the Booking Simulator SHALL** mô phỏng độ trễ đồng bộ theo cả hai chiều: (a) danh sách phòng HotelOps đẩy chỉ được hiển thị sau khi đã nhận đủ độ trễ — lần đẩy đầu tiên hiện ngay để bảng không trống, `readAt` là lúc nhận lần đẩy đang hiển thị, còn `stale` tính theo lần đẩy mới nhất kể cả khi nó chưa hiển thị; (b) yêu cầu `PENDING_SYNC` chỉ lộ ra cho HotelOps sau khi đã tạo đủ độ trễ; (c) thao tác của chính người vận hành hiện ngay trên Booking dưới dạng kết quả dự kiến (đặt thì `RESERVED`, hủy thì trạng thái sẵn sàng của phòng) và giữ nguyên cho tới khi lần đẩy hiển thị đã mới hơn lúc HotelOps báo `APPLIED`, hoặc sau tối đa độ trễ cộng 30 giây; yêu cầu bị từ chối thì kết quả dự kiến bị bỏ ngay.
+
+**REQ-209 (thay thế trong v6.0.0)** — *Unwanted*
+
+> **IF** HotelOps chưa đẩy danh sách phòng nào kể từ khi API chạy, **THEN the Booking Simulator SHALL** trả `503` `ROOMS_NOT_SYNCED` và không hiện phòng nào; **IF** lần đẩy gần nhất đã quá `Integration:BookingSync:StaleAfterSeconds` giây (mặc định 60), **THEN** Simulator SHALL đánh dấu `stale: true`, vẫn hiện bảng nhưng không cho thao tác nào và báo rõ trên màn hình.
+
+### API của Simulator (v6.0.0)
+
+| Method | Path | Kết quả |
+| :--- | :--- | :--- |
+| `GET` | `/api/rooms` | `200` `{ readAt, stale, rooms: [{ room, rowVersion, availableActions, sync }] }`; `readAt` là lúc HotelOps đẩy gần nhất; `sync` là yêu cầu `PENDING_SYNC` hoặc `REJECTED` gần đây, hoặc `null`; `503` `ROOMS_NOT_SYNCED` khi chưa có phòng |
+| `POST` | `/api/rooms/{roomId}/actions` | Body `{ action, rowVersion }`, `action` là `RESERVE` hoặc `CANCEL`; thành công `202` `{ requestId, roomId, action, rowVersion, status, createdAt, resolvedAt, errorCode, message }` |
+| `PUT` | `/api/sync/rooms` | Body `{ rooms: [...] }`; `204`; cần `X-Booking-Sync-Key` |
+| `GET` | `/api/sync/requests?status=` | `200` `{ readAt, requests: [...] }`; cần `X-Booking-Sync-Key` |
+| `PUT` | `/api/sync/requests/{requestId}/result` | Body `{ outcome, errorCode?, message? }`; `204`; cần `X-Booking-Sync-Key` |
+
+Lỗi theo schema `{ error_code, message, request_id, timestamp }`: `VALIDATION_ERROR` 400, `SYNC_KEY_REJECTED` 401, `SYNC_REQUEST_NOT_FOUND` 404, `SYNC_PENDING` 409, `SYNC_RESULT_CONFLICT` 409, `ROOMS_NOT_SYNCED` 503, `SYNC_NOT_CONFIGURED` 503, `INTERNAL_ERROR` 500.
+
+### Acceptance Criteria
+
+| ID | Tiêu chí | REQ |
+| :--- | :--- | :--- |
+| AC-154 | Đặt hoặc hủy phòng trả `202` `PENDING_SYNC` | 211 |
+| AC-155 | Phòng đang chờ nhận yêu cầu thứ hai bị `409` `SYNC_PENDING`, phòng khác không bị ảnh hưởng; 50 yêu cầu đồng thời cho một phòng chỉ tạo một | 211 |
+| AC-156 | `GET /api/sync/requests` mặc định chỉ có yêu cầu chờ, cũ trước; lọc theo `status` đúng nhóm | 212 |
+| AC-157 | Báo `APPLIED` hoặc `REJECTED` làm yêu cầu rời nhóm chờ; báo lặp đúng kết quả trả `204`, báo kết quả khác trả `409` | 213 |
+| AC-158 | Body báo kết quả thiếu `outcome`, `outcome` là `PENDING_SYNC` hoặc `DONE`, JSON dở hoặc trống đều `400` và yêu cầu vẫn chờ; mã yêu cầu lạ `404` | 213 |
+| AC-159 | Phòng đang chờ hiện nhãn chờ và không có nút; phòng bị từ chối hiện lý do và vẫn đặt lại được; sau 10 phút lý do biến mất | 214 |
+| AC-160 | Thiếu hoặc sai khóa đồng bộ đều `401` ở cả ba endpoint và response không chứa khóa; chưa cấu hình khóa thì `503` kể cả khi gửi khóa bất kỳ | 215 |
+| AC-161 | Đẩy danh sách hợp lệ thì `GET /api/rooms` trả đúng các phòng, trạng thái quy đổi theo REQ-204 và `rowVersion` đã đẩy; đẩy lần hai thay hoàn toàn lần một | 216 |
+| AC-162 | Mọi dạng body sai (`{}`, `rooms: null`, phòng `null`, thiếu trường, sai kiểu, JSON dở, trống) đều `400` `VALIDATION_ERROR` không lộ tên kiểu nội bộ và danh sách phòng cũ còn nguyên; thông báo nêu phòng và trường sai | 216 |
+| AC-163 | Chạy API với cấu hình `Integration:HotelOps:*` cũ trỏ tới một máy chủ đang lắng nghe, thực hiện mọi thao tác: máy chủ đó nhận 0 kết nối | 217 |
+| AC-164 | Màn hình không có nút "Làm mới", dòng mô tả dưới tiêu đề, chỉ báo "Đã kết nối HotelOps" hay chữ "Lượt" ở thẻ phòng | 218 |
+| AC-166 | Độ trễ 3 giây: lần đẩy thứ hai không hiện trước 3 giây; nhiều lần đẩy thì hiện lần mới nhất đã đủ 3 giây; lần đẩy đầu hiện ngay; `DelaySeconds=0` hiện ngay | 219 |
+| AC-167 | Yêu cầu của Booking: `GET /api/sync/requests` không trả nó trước khi đủ độ trễ, trả sau đó; danh sách `APPLIED`/`REJECTED` không bị trễ | 219, 212 |
+| AC-168 | Bấm đặt/hủy: phòng đổi trạng thái ngay, không nhãn/dòng/thông báo chờ; sau khi HotelOps báo `APPLIED` phòng không quay lại trạng thái cũ trong lúc chờ lần đẩy mới; `REJECTED` thì phòng quay lại và hiện lý do | 219, 214 |
+| AC-165 | Chưa đẩy lần nào thì `503` `ROOMS_NOT_SYNCED`; quá ngưỡng thì `stale: true`, mọi phòng không còn thao tác, web hiện cảnh báo và khóa nút; đẩy lại thì hết cũ | 209 |
+
+### Giới hạn đã biết
+
+- Phòng và yêu cầu chỉ nằm trong bộ nhớ: khởi động lại Booking API làm mất danh sách phòng (cho tới khi HotelOps đẩy lại), yêu cầu chưa đồng bộ và lịch sử kết quả; chỉ giữ tối đa 500 yêu cầu đã có kết quả gần nhất, yêu cầu đang chờ không bao giờ bị bỏ.
+- Độ trễ đồng bộ (REQ-219) là mô phỏng nằm ở Booking: HotelOps đẩy và hỏi liên tục (mặc định 1 giây một lần), Booking mới giữ lại hoặc che đi. Thay đổi của người vận hành trên chính HotelOps hiện trên Booking sau khoảng độ trễ cộng tối đa một chu kỳ đẩy; thay đổi trên Booking tới HotelOps sau cùng khoảng đó và HotelOps mất thêm thời gian xử lý.
+- Booking chỉ có dữ liệu khi HotelOps đẩy: HotelOps tắt hoặc ngừng đẩy thì bảng phòng chuyển sang cũ rồi khóa (REQ-209).
+- Chưa có thời hạn chờ yêu cầu: nếu HotelOps không bao giờ báo kết quả thì phòng bị khóa trên Booking cho tới khi khởi động lại. Cần Human quyết định nếu muốn tự hết hạn hoặc cho hủy yêu cầu đang chờ.
+- Booking không tự đối chiếu: nếu HotelOps đã áp dụng nhưng lời báo kết quả bị mất, phòng vẫn hiện "chờ" cho tới khi HotelOps báo lại.
+- Booking không kiểm tra trạng thái phòng khi nhận yêu cầu; nút trên giao diện theo REQ-205, còn HotelOps quyết định yêu cầu có hợp lệ không.
+- Phần HotelOps gọi API này (`BookingSyncWorker`, `BookingSyncService` trong repo HotelOps) nằm ngoài repository này và chưa được commit ở HotelOps tại thời điểm viết. Nó dùng lại lệnh PMS `reserve` và `cancel-reservation` có sẵn, lấy mã yêu cầu làm khóa thao tác. HotelOps chỉ đẩy khi có `BookingSync:BaseUrl` và `BookingSync:ApiKey`; `START.bat` cấp cả hai cho tiến trình HotelOps nó khởi động.
+- Chưa kiểm chứng đường `APPLIED` trên database thật (cần ghi vào `HotelOpsCompact`); đã kiểm chứng đẩy 96 phòng và đường `REJECTED` (`STALE_ROW_VERSION`) từ đầu đến cuối mà không ghi gì vào database.
+- `scripts/set-hotelops-integration.ps1` vẫn ghi `Integration:HotelOps:*` vào User Secrets của Booking (nay vô dụng) và khóa `PmsIntegration:ApiKey` của HotelOps; chưa dọn vì ghi vào cấu hình HotelOps cần Human quyết định.
+
+## AI Agent Recommendation (v6.0.0)
+
+- Status: PENDING HUMAN REVIEW
+- Scope: SPEC 6.0.0, phần v6.x (REQ-209 thay thế, REQ-211..219, AC-154..168)
+- Recommendation: duyệt sau khi Human xác nhận nơi lưu (bộ nhớ), thời hạn chờ yêu cầu, ngưỡng "phòng cũ" 60 giây và hình dạng body `PUT /api/sync/rooms`; đồng thời cập nhật Architecture Profile và `CLAUDE.md`.
+- Evidence: `dotnet test` 97 test đạt (gồm API chạy thật qua HTTP, có test chứng minh 0 kết nối ra ngoài), `vitest` 14 test đạt, `tsc -b` sạch, `start-integrated.ps1` qua kiểm tra cú pháp; phía HotelOps 53 test liên quan đạt; chạy thật Booking và HotelOps (database `HotelOpsCompact`, chỉ đọc): 96 phòng được đẩy, yêu cầu rowVersion cũ bị HotelOps từ chối `STALE_ROW_VERSION` và báo về. Chưa chạy `/sdd-lint`, `/sdd-trace`, review post-code; PLAN/TASKS chưa cập nhật; chưa thử đường `APPLIED` trên database thật.
+- Risks and assumptions: dữ liệu mất khi khởi động lại; không có thời hạn chờ yêu cầu; khóa đồng bộ phải trùng giá trị ở HotelOps; hình dạng body đẩy phòng do Agent đề xuất theo trường của `/api/v2/pms/rooms`.
+- Alternatives considered: file JSON (bền hơn, rủi ro ghi đồng thời) hoặc database riêng (trái quyết định 2026-12-07); không chọn khi Human chưa quyết. Giữ Booking `GET` phòng từ HotelOps bị Human loại bỏ.
+- Required human decision: duyệt SPEC 6.0.0.
+
+---
+
 ## v5.x — Room Board đọc và ghi trực tiếp HotelOps (stateless)
 
 | Trường | Giá trị |
 | :--- | :--- |
 | Version | `5.3.0` |
 | Status | `APPROVED & LOCKED` |
-| Hiệu lực | Mục này là đặc tả hiện hành duy nhất. Mọi nội dung từ "v4.0.0 (lịch sử)" trở xuống **bị thay thế**, trừ NFR-011 |
+| Hiệu lực | Mục này là đặc tả hiện hành, trừ phần bị mục v6.x thay thế (REQ-206, REQ-207). Mọi nội dung từ "v4.0.0 (lịch sử)" trở xuống **bị thay thế**, trừ NFR-011 |
 | Architecture Profile | `.sdd/architecture-profile.md` v2.0.0 |
 | Thay đổi 5.3.0 | Thêm REQ-210 (input sai), AC-152, AC-153. Thông báo lỗi đọc body không còn lộ tên kiểu nội bộ |
 | Thay đổi 5.2.1 | Chỉ chỉnh văn bản sau lint/audit/trace: tách REQ-209 khỏi REQ-204, ghi rõ truy cập, dữ liệu và thời gian chờ đang có. Không đổi hành vi |

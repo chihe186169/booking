@@ -30,7 +30,7 @@ Script chọn database cho HotelOps theo thứ tự:
 
 Ở bước 2 và 3, đăng nhập HotelOps bằng tài khoản sẵn có, và thao tác trên Booking ghi vào dữ liệu thật của database đó. Script không sửa schema. Chỉ định tay: `-ExistingDatabase <tên>`; dùng database mô phỏng: `-UseSimulationDatabase`. Nếu HotelOps từ chối database vì thiếu schema mới của HotelOps, script chỉ báo và gợi ý cách xử lý, không tự sửa database. Đang chạy rồi mà muốn đổi database thì dùng `RESTART.bat`.
 
-Khi phải dựng database mô phỏng, lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động và chờ Booking đọc được phòng. Các lần sau dùng lại khóa và database đang có; riêng khi HotelOps đã đổi schema làm database mô phỏng cũ bị từ chối, script tạo database mô phỏng mới (tên thêm hậu tố thời gian) và giữ nguyên database cũ.
+Khi phải dựng database mô phỏng, lần đầu script tự cài dependencies, sinh API Key vào User Secrets của hai API, tạo database mô phỏng `HotelOpsCompactSimulationTest` cho HotelOps, rồi khởi động Booking và HotelOps (Booking chỉ có phòng sau khi HotelOps đẩy sang, xem mục "HotelOps đẩy phòng và đồng bộ yêu cầu"). Các lần sau dùng lại khóa và database đang có; riêng khi HotelOps đã đổi schema làm database mô phỏng cũ bị từ chối, script tạo database mô phỏng mới (tên thêm hậu tố thời gian) và giữ nguyên database cũ.
 
 | Web | Địa chỉ | Đăng nhập |
 | :--- | :--- | :--- |
@@ -49,6 +49,30 @@ Tham số dưới đây dùng với script, hoặc thêm sau tên file `.bat` kh
 | `-HotelOpsBackup <file.bak>` | Khởi tạo database HotelOps từ backup thay vì dữ liệu mô phỏng. Chỉ restore vào database chưa tồn tại; SQL Server phải đọc được file. |
 
 Script không reset, restore đè hay xóa database đã có, và giữ nguyên cấu hình đã đặt. Hai API Key khác nhau thì script dừng và chỉ cách xử lý. Tác vụ nền, email và AI của HotelOps luôn tắt khi chạy bằng script. Chỉ dùng cho môi trường phát triển (HTTP trên máy cục bộ). Chi tiết luật tích hợp: [tài liệu nghiệp vụ](./docs/BOOKING_SIMULATOR_BUSINESS_LOGIC.md).
+
+### HotelOps đẩy phòng và đồng bộ yêu cầu
+
+Chiều gọi **chỉ một hướng: HotelOps gọi sang Booking**. Booking không gọi HotelOps, không cần địa chỉ hay khóa của HotelOps (cấu hình `Integration:HotelOps:*` còn trên máy từ bản cũ bị bỏ qua). Booking không có database; phòng và yêu cầu nằm trong bộ nhớ của Booking API và mất khi API khởi động lại.
+
+- HotelOps đẩy **toàn bộ** danh sách phòng; mỗi lần đẩy thay thế lần trước. Chưa đẩy lần nào thì Booking trả `503 ROOMS_NOT_SYNCED`; quá 60 giây (`Integration:BookingSync:StaleAfterSeconds`) không đẩy lại thì bảng phòng hiện cảnh báo và khóa mọi thao tác.
+- Bấm "Đặt phòng" hoặc "Hủy phòng" tạo một yêu cầu `PENDING_SYNC` và phòng đổi trạng thái ngay trên Booking (không có thông báo chờ). HotelOps lấy yêu cầu, tự quyết định hợp lệ (kể cả kiểm tra `rowVersion`) rồi báo kết quả; bị từ chối thì phòng quay lại trạng thái cũ và hiện lý do. Phòng đang đồng bộ bị khóa nút.
+- **Độ trễ đồng bộ 3 giây, hai chiều** (`Integration:BookingSync:DelaySeconds`, mặc định 3, `0` để tắt): thay đổi bên HotelOps chỉ hiện trên Booking sau 3 giây kể từ lúc HotelOps đẩy; thay đổi bên Booking chỉ lộ ra cho HotelOps (`GET /api/sync/requests`) sau 3 giây kể từ lúc bấm.
+
+| Method | Đường dẫn trên Booking API | Việc |
+| :--- | :--- | :--- |
+| `PUT` | `/api/sync/rooms` | HotelOps đẩy toàn bộ phòng, body `{ "rooms": [ { "roomId", "branchCode", "code", "operationalStatus", "readiness", "rowVersion" } ] }`; thêm được `branchId`, `branchName`, `isBlocked`, `floor`, `floorNumber`, `roomTypeCode`, `roomTypeName`, `capacity`, `cleaningStatus`. `operationalStatus` và `readiness` là giá trị gốc của HotelOps, Booking tự quy đổi sang trạng thái hiển thị. Sai bất kỳ phòng nào thì `400` và Booking giữ nguyên lần đẩy trước |
+| `GET` | `/api/sync/requests?status=PENDING_SYNC` | HotelOps lấy yêu cầu (bỏ `status` thì lấy các yêu cầu đang chờ; `APPLIED`, `REJECTED` để xem lại) |
+| `PUT` | `/api/sync/requests/{requestId}/result` | HotelOps báo kết quả, body `{ "outcome": "APPLIED" }` hoặc `{ "outcome": "REJECTED", "errorCode": "...", "message": "..." }`; báo lặp đúng kết quả cũ vẫn trả `204` |
+
+Cả ba endpoint đòi header `X-Booking-Sync-Key`. Khóa nằm ở User Secrets của Booking; chưa đặt thì Booking trả `503 SYNC_NOT_CONFIGURED` cho mọi lời gọi. Đặt một lần, rồi đưa đúng giá trị đó cho HotelOps:
+
+```powershell
+dotnet user-secrets set "Integration:BookingSync:ApiKey" "<chuỗi ngẫu nhiên từ 32 ký tự>" --project src/BookingSimulator.Api
+```
+
+Môi trường không phải Development đặt biến môi trường `Integration__BookingSync__ApiKey`. Đừng ghi khóa vào file trong repository.
+
+**Phía HotelOps** (`BookingSyncWorker` trong repo HotelOps) tự chạy khi có cấu hình `BookingSync:BaseUrl` (địa chỉ Booking API, ví dụ `http://127.0.0.1:5220`) và `BookingSync:ApiKey` (đúng khóa trên), mỗi `BookingSync:PollSeconds` giây (mặc định 1): lấy yêu cầu đang chờ, áp dụng bằng lệnh PMS `reserve` hoặc `cancel-reservation` có sẵn (mã yêu cầu làm khóa thao tác nên không bao giờ áp dụng hai lần), báo kết quả, rồi đẩy toàn bộ phòng. Không cấu hình thì worker đứng yên. `START.bat` tự sinh khóa vào User Secrets của Booking (nếu chưa có) và đưa cho HotelOps qua biến môi trường của tiến trình nó khởi động; HotelOps đã chạy từ trước thì chạy `RESTART.bat` để nhận cấu hình.
 
 ## Bắt đầu ngay
 

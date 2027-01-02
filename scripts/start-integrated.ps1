@@ -128,6 +128,21 @@ $integration = @{ HotelOpsRoot = $hotelOps }
 if (-not $configuredUrl) { $integration.BaseUrl = $baseUrl }
 & (Join-Path $PSScriptRoot 'set-hotelops-integration.ps1') @integration
 
+# --- Khóa đồng bộ HotelOps -> Booking ---
+# Chỉ ghi User Secrets của Booking. HotelOps nhận khóa qua biến môi trường của chính tiến trình do script khởi động,
+# không ghi vào cấu hình HotelOps và không in ra.
+$bookingSecretsPath = Get-ProjectSecretsPath $bookingCsproj
+$bookingSecrets = Read-Secrets $bookingSecretsPath
+$syncKey = [string]$bookingSecrets['Integration:BookingSync:ApiKey']
+if ($syncKey -and $syncKey.Length -lt 32) {
+    throw 'Integration:BookingSync:ApiKey của Booking ngắn hơn 32 ký tự nên HotelOps sẽ từ chối. Chưa ghi gì. Đặt khóa dài hơn bằng dotnet user-secrets (xem README).'
+}
+if (-not $syncKey) {
+    $syncKey = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+    $bookingSecrets['Integration:BookingSync:ApiKey'] = $syncKey
+    Save-Secrets $bookingSecretsPath $bookingSecrets
+}
+
 # --- Database HotelOps ---
 # Thứ tự: HotelOps đang chạy > database HotelOps đã cấu hình > database HotelOps tìm thấy trên máy > mô phỏng.
 function Get-SqlMajorVersion([string]$server) {
@@ -300,6 +315,8 @@ if ($databaseMode -eq 'discover') {
 function Start-HotelOpsApi {
     Start-Service-OnPort $HotelOpsApiPort 'hotelops-api' 'dotnet' @(('"' + (Join-Path $hotelOpsOutput 'HotelOps.Api.dll') + '"'), '--urls', $baseUrl) $hotelOpsOutput ($development + $hotelOpsConnection + @{
         AllowedHosts = 'localhost;127.0.0.1'
+        BookingSync__BaseUrl = "http://127.0.0.1:$BookingApiPort"
+        BookingSync__ApiKey = $syncKey
         Compact__WorkerEnabled = 'false'
         Compact__CleaningOverdueEnabled = 'false'
         Compact__AutoEndShiftsEnabled = 'false'
@@ -369,19 +386,17 @@ Start-Service-OnPort $BookingWebPort 'booking-web' 'node' @(('"' + (Join-Path $b
     BOOKING_SIMULATOR_API_URL = $bookingApi
 } "http://127.0.0.1:$BookingWebPort/"
 
-# --- Kiểm tra Booking đọc được phòng từ HotelOps ---
-foreach ($attempt in 1..30) {
-    $response = Invoke-WebRequest "$bookingApi/api/rooms" -TimeoutSec 30 -SkipHttpErrorCheck
-    if ($response.StatusCode -eq 200) { break }
-    Start-Sleep -Seconds 2
+# --- Booking không gọi HotelOps: phòng chỉ có sau khi HotelOps đẩy sang qua /api/sync/rooms ---
+$response = Invoke-WebRequest "$bookingApi/api/rooms" -TimeoutSec 30 -SkipHttpErrorCheck
+if ($response.StatusCode -eq 200) {
+    $rooms = @(($response.Content | ConvertFrom-Json).rooms)
+    $branches = @($rooms | ForEach-Object { $_.room.branchCode } | Sort-Object -Unique)
+    "Booking đã nhận $($rooms.Count) phòng ở $($branches.Count) chi nhánh từ HotelOps."
 }
-if ($response.StatusCode -ne 200) {
-    $detail = try { ($response.Content | ConvertFrom-Json).message } catch { "HTTP $($response.StatusCode)" }
-    throw "Hai web đã chạy nhưng chưa tích hợp: $detail Nếu vừa đổi code hoặc cấu hình, chạy lại với -Restart."
+else {
+    'Booking đã chạy nhưng chưa nhận phòng từ HotelOps (HotelOps đẩy sang mỗi vài giây). Chờ vài giây rồi mở lại; nếu HotelOps đã chạy từ trước khi có khóa đồng bộ thì chạy lại với -Restart.'
 }
-$rooms = @(($response.Content | ConvertFrom-Json).rooms)
-$branches = @($rooms | ForEach-Object { $_.room.branchCode } | Sort-Object -Unique)
-"Đã tích hợp, thấy $($rooms.Count) phòng ở $($branches.Count) chi nhánh. Booking: http://localhost:$BookingWebPort · HotelOps: http://localhost:$HotelOpsWebPort"
+"Booking: http://localhost:$BookingWebPort · HotelOps: http://localhost:$HotelOpsWebPort"
 if ($databaseMode -eq 'running') { 'Đăng nhập web HotelOps bằng tài khoản của database mà HotelOps đang chạy dùng.' }
 elseif ($databaseMode -in 'existing', 'configured') { 'Đăng nhập web HotelOps bằng tài khoản bạn vẫn dùng.' }
 elseif ((Read-Secrets (Get-ProjectSecretsPath $hotelOpsCsproj))['Simulation:LoginPassword']) {

@@ -4,3 +4,35 @@ GET {{BookingSimulator.Api_HostAddress}}/api/rooms
 Accept: application/json
 
 ###
+
+# HotelOps đẩy toàn bộ danh sách phòng. Đặt syncKey trong http-client.private.env.json, không ghi vào repository.
+PUT {{BookingSimulator.Api_HostAddress}}/api/sync/rooms
+X-Booking-Sync-Key: {{syncKey}}
+Content-Type: application/json
+
+{ "rooms": [ { "roomId": 1, "branchCode": "DVBV", "code": "101", "operationalStatus": "READY", "readiness": "READY", "rowVersion": "AAAA" } ] }
+
+###
+
+# Ghi nhận yêu cầu đặt phòng (202, chờ HotelOps đồng bộ)
+POST {{BookingSimulator.Api_HostAddress}}/api/rooms/1/actions
+Content-Type: application/json
+
+{ "action": "RESERVE", "rowVersion": "AAAA" }
+
+###
+
+# HotelOps lấy yêu cầu đang chờ
+GET {{BookingSimulator.Api_HostAddress}}/api/sync/requests
+X-Booking-Sync-Key: {{syncKey}}
+
+###
+
+# HotelOps báo kết quả cho một yêu cầu
+PUT {{BookingSimulator.Api_HostAddress}}/api/sync/requests/{{requestId}}/result
+X-Booking-Sync-Key: {{syncKey}}
+Content-Type: application/json
+
+{ "outcome": "APPLIED" }
+
+###

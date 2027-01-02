@@ -2,7 +2,7 @@ using BookingSimulator.Api.Domain.Enums;
 
 namespace BookingSimulator.Api.Domain.Entities;
 
-/// <summary>Ảnh chụp một phòng theo HotelOps, đã quy đổi sang trạng thái của Booking Simulator.</summary>
+/// <summary>Ảnh chụp một phòng do HotelOps đẩy sang, đã quy đổi sang trạng thái của Booking Simulator.</summary>
 public sealed record HotelOpsRoomState(
     long HotelOpsRoomId,
     long HotelOpsBranchId,
@@ -16,6 +16,5 @@ public sealed record HotelOpsRoomState(
     int Capacity,
     RoomStatus Status,
     bool IsBlocked,
-    int TurnoverNo,
     string? CleaningStatus,
     string? SecondaryReadiness = null);

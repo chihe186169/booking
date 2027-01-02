@@ -1,37 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { BedDouble, Hotel, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import type { ApiError } from '../lib/api-client'
 
 const NAV = [
   { to: '/', label: 'Tình trạng phòng', icon: BedDouble, end: true },
 ]
-
-interface Connection {
-  error: ApiError | null
-  connected: boolean
-}
-
-function ConnectionIndicator({ error, connected, compact = false }: Connection & { compact?: boolean }) {
-  const [label, dot] = error
-    ? [error.code === 'NETWORK_ERROR' ? 'Mất kết nối API' : 'Mất kết nối HotelOps', 'bg-danger']
-    : connected
-      ? ['Đã kết nối HotelOps', 'bg-success']
-      : ['Đang tải…', 'bg-line-strong']
-
-  return (
-    <p
-      role="status"
-      title={label}
-      className={`flex h-9 shrink-0 items-center gap-2 rounded-md border border-line bg-surface text-sm ${
-        compact ? 'justify-center' : 'px-3'
-      }`}
-    >
-      <span className={`size-2 rounded-full ${dot}`} aria-hidden />
-      <span className={compact ? 'sr-only' : 'font-medium whitespace-nowrap'}>{label}</span>
-    </p>
-  )
-}
 
 const COLLAPSE_KEY = 'booking-simulator.sidebar-collapsed'
 
@@ -43,7 +16,7 @@ function readCollapsed(): boolean {
   }
 }
 
-export function AppLayout(connection: Connection) {
+export function AppLayout() {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const toggle = () =>
     setCollapsed((value) => {
@@ -68,9 +41,6 @@ export function AppLayout(connection: Connection) {
               <p className="hidden text-xs text-muted sm:block lg:block">Kiểm thử tích hợp HotelOps</p>
             </div>
           </div>
-          <div className="lg:hidden">
-            <ConnectionIndicator {...connection} />
-          </div>
         </div>
         <nav aria-label="Điều hướng chính" className="flex gap-1 overflow-x-auto px-3 pb-2 lg:flex-col lg:px-3 lg:pb-0 lg:overflow-visible">
           {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -91,9 +61,6 @@ export function AppLayout(connection: Connection) {
           ))}
         </nav>
         <div className="hidden px-3 pt-6 lg:block">
-          <ConnectionIndicator {...connection} compact={collapsed} />
-        </div>
-        <div className="hidden px-3 pt-3 lg:block">
           <button
             type="button"
             onClick={toggle}

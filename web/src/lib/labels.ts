@@ -1,4 +1,4 @@
-import type { RoomStatus } from './api-client'
+import type { RoomStatus, SyncStatus } from './api-client'
 
 /** Màu trạng thái chỉ dùng cho badge và dải màu; nền vẫn trung tính. */
 export type Tone = 'neutral' | 'success' | 'warn' | 'danger' | 'info' | 'violet'
@@ -30,6 +30,27 @@ export const ROOM_STATUS_META: Record<RoomStatus, { label: string; tone: Tone }>
   MAINTENANCE: { label: 'Bảo trì', tone: 'danger' },
   OUT_OF_SERVICE: { label: 'Ngưng sử dụng', tone: 'neutral' },
 }
+
+/** Trạng thái đồng bộ của một yêu cầu với HotelOps; APPLIED không hiện vì bảng phòng đã phản ánh. */
+export const SYNC_STATUS_META: Record<SyncStatus, { label: string; tone: Tone }> = {
+  PENDING_SYNC: { label: 'Chờ HotelOps đồng bộ', tone: 'warn' },
+  APPLIED: { label: 'HotelOps đã áp dụng', tone: 'success' },
+  REJECTED: { label: 'HotelOps từ chối', tone: 'danger' },
+}
+
+/** Lý do từ chối HotelOps hay gửi về; mã lạ hiện nguyên văn. */
+const REJECTION_REASONS: Record<string, string> = {
+  STALE_ROW_VERSION: 'Phòng vừa thay đổi trên HotelOps, hãy thử lại.',
+  TRANSACTION_RETRY_REQUIRED: 'Phòng vừa thay đổi trên HotelOps, hãy thử lại.',
+  ROOM_NOT_FOUND: 'HotelOps không tìm thấy phòng.',
+  ROOM_NOT_READY: 'Phòng chưa sẵn sàng.',
+  ROOM_NOT_RESERVED: 'Phòng chưa được giữ.',
+  BRANCH_INACTIVE: 'Chi nhánh đã ngừng hoạt động.',
+  ROOM_INACTIVE: 'Phòng đã ngừng hoạt động.',
+}
+
+export const rejectionReason = (code: string | null, message: string | null) =>
+  message?.trim() || (code ? (REJECTION_REASONS[code] ?? code) : 'Không rõ lý do.')
 
 /** Nhãn thứ hai của phòng đã đặt hoặc có khách: tên và màu theo huy hiệu của HotelOps. */
 const READINESS_META: Record<string, { label: string; tone: Tone }> = {

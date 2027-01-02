@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { CalendarPlus, RefreshCw, Search, X, XCircle } from 'lucide-react'
+import { CalendarPlus, Search, X, XCircle } from 'lucide-react'
 import {
   api,
   toApiError,
@@ -8,7 +8,15 @@ import {
   type RoomBoard,
   type RoomBoardItem,
 } from '../lib/api-client'
-import { formatDateTime, readinessMeta, ROOM_STATUS_META, TONE_CLASS, TONE_STRIP } from '../lib/labels'
+import {
+  formatDateTime,
+  readinessMeta,
+  rejectionReason,
+  ROOM_STATUS_META,
+  SYNC_STATUS_META,
+  TONE_CLASS,
+  TONE_STRIP,
+} from '../lib/labels'
 import { filterRooms, groupCounts, roomOptions, roomTypeLabel, STATUS_GROUPS, type RoomFilter } from '../lib/rooms'
 import { controlBase, labelClass } from '../lib/styles'
 import type { Resource } from '../lib/use-resource'
@@ -28,16 +36,15 @@ const ACTION_META: Record<RoomAction, { label: string; icon: typeof CalendarPlus
 }
 
 /** Xác nhận trước khi hủy đặt phòng. */
-const CONFIRM_TEXT: Partial<Record<RoomAction, string>> = {
-  CANCEL: 'Việc giữ phòng trên HotelOps sẽ bị hủy.',
-}
+const NEEDS_CONFIRM: ReadonlySet<RoomAction> = new Set<RoomAction>(['CANCEL'])
 
 /**
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-204
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-205
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-206
- * @ears .sdd/features/booking-simulator/SPEC.md#REQ-207
  * @ears .sdd/features/booking-simulator/SPEC.md#REQ-209
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-211
+ * @ears .sdd/features/booking-simulator/SPEC.md#REQ-214
  */
 export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
   const [filter, setFilter] = useState(NO_FILTER)
@@ -60,19 +67,20 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
   const options = useMemo(() => roomOptions(all), [all])
   const filtering = Object.values(filter).some((value) => value.trim() !== '')
   // Dữ liệu cũ còn trên màn hình chỉ để tham khảo, không được thao tác trên đó.
-  const stale = board.data !== null && board.error !== null
+  const unreadable = board.data !== null && board.error !== null
+  const stale = unreadable || board.data?.stale === true
 
   const run = async (action: RoomAction, item: RoomBoardItem) => {
     const label = `Phòng ${item.room.roomCode} · ${ACTION_META[action].label}`
     setBusyKey(`${item.room.hotelOpsRoomId}:${action}`)
     setActionError(null)
     try {
+      // Không báo gì khi thành công: bảng đã đổi trạng thái phòng ngay sau lần đọc lại.
       await api.act(item.room.hotelOpsRoomId, action, item.rowVersion)
-      notify({ tone: 'success', title: `${label}: HotelOps đã nhận` })
       setPending(null)
     } catch (err) {
       const error = toApiError(err)
-      if (CONFIRM_TEXT[action]) setActionError(error)
+      if (NEEDS_CONFIRM.has(action)) setActionError(error)
       else notify({ tone: 'error', title: `${label}: ${error.title}`, detail: error.message })
     } finally {
       setBusyKey(null)
@@ -81,7 +89,7 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
   }
 
   const onAction = (item: RoomBoardItem, action: RoomAction) => {
-    if (!CONFIRM_TEXT[action]) {
+    if (!NEEDS_CONFIRM.has(action)) {
       void run(action, item)
       return
     }
@@ -91,23 +99,12 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
 
   return (
     <>
-      <PageHeader
-        title="Tình trạng phòng"
-        description="Đặt và hủy phòng tại đây. Nhận, trả phòng và báo sự cố trên HotelOps."
-        actions={
-          <Button
-            icon={<RefreshCw className={`size-4 ${board.loading ? 'animate-spin' : ''}`} aria-hidden />}
-            onClick={board.reload}
-          >
-            Làm mới
-          </Button>
-        }
-      />
+      <PageHeader title="Tình trạng phòng" />
 
       {stale && (
         <p role="status" className="mb-4 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">
-          {board.error!.title}. {board.error!.message} Đang hiển thị dữ liệu đọc lúc{' '}
-          {formatDateTime(board.data!.readAt)}; tạm khóa thao tác.
+          {unreadable ? `${board.error!.title}. ${board.error!.message} ` : 'HotelOps đã lâu chưa cập nhật phòng. '}
+          Đang hiển thị dữ liệu nhận lúc {formatDateTime(board.data!.readAt)}; tạm khóa thao tác.
         </p>
       )}
 
@@ -173,7 +170,7 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
 
       <ConfirmDialog
         open={pending !== null}
-        title={pending ? `Xác nhận ${ACTION_META[pending.action].label.toLowerCase()}` : ''}
+        title={pending ? `Xác nhận ${ACTION_META[pending.action].label.toLowerCase()} ${pending.item.room.roomCode}` : ''}
         confirmLabel={pending ? ACTION_META[pending.action].label : ''}
         tone={pending?.action === 'CANCEL' ? 'danger' : 'primary'}
         busy={busyKey !== null}
@@ -184,14 +181,7 @@ export function RoomBoardPage({ board }: { board: Resource<RoomBoard> }) {
           // Dùng phiên bản phòng lúc mở hộp thoại: phòng đổi trong lúc chờ thì HotelOps sẽ từ chối.
           void run(pending.action, pending.item)
         }}
-      >
-        {pending && (
-          <p>
-            Phòng <span className="font-mono text-ink">{pending.item.room.roomCode}</span> ({pending.item.room.branchName}).{' '}
-            {CONFIRM_TEXT[pending.action]}
-          </p>
-        )}
-      </ConfirmDialog>
+      />
       <ToastViewport toasts={toasts} onDismiss={dismiss} />
     </>
   )
@@ -272,7 +262,10 @@ function RoomTile({
   disabled: boolean
   onAction: (item: RoomBoardItem, action: RoomAction) => void
 }) {
-  const { room } = item
+  const { room, sync } = item
+  // Chỉ một yêu cầu bị từ chối mới cần báo; yêu cầu đang đồng bộ thì phòng đã hiện trạng thái mới, không báo gì.
+  const rejected = sync?.status === 'REJECTED' ? sync : null
+  const inFlight = sync !== null && sync !== undefined && !rejected
   const availableActions = item.availableActions.filter((action) => action === 'RESERVE' || action === 'CANCEL')
 
   return (
@@ -281,9 +274,6 @@ function RoomTile({
       <div className="px-4 pt-3.5 pb-3 pl-5">
         <div className="flex items-baseline justify-between gap-3">
           <span className="num text-xl font-semibold tracking-tight">{room.roomCode}</span>
-          <span className="num shrink-0 text-xs text-muted" title="Số lượt quay vòng phòng">
-            Lượt <span className="font-semibold text-ink">{room.turnoverNo}</span>
-          </span>
         </div>
         <p className="mt-0.5 text-xs text-muted">
           {roomTypeLabel(room)} · {room.floorName || `Tầng ${room.floor}`} · {room.capacity} khách ·{' '}
@@ -296,14 +286,21 @@ function RoomTile({
               {readinessMeta(room.secondaryReadiness).label}
             </Badge>
           )}
+          {rejected && (
+            <Badge tone={SYNC_STATUS_META[rejected.status].tone}>{SYNC_STATUS_META[rejected.status].label}</Badge>
+          )}
         </div>
+        {rejected && (
+          <p role="status" className="mt-2 text-xs text-danger">
+            {ACTION_META[rejected.action].label}: {rejectionReason(rejected.errorCode, rejected.message)}
+          </p>
+        )}
       </div>
 
-      <div className="mt-auto flex flex-wrap gap-1.5 border-t border-line px-4 py-3 pl-5">
-        {availableActions.length === 0 ? (
-          <span className="text-xs text-subtle">Không có thao tác khả dụng ở trạng thái này.</span>
-        ) : (
-          availableActions.map((action) => {
+      {/* Phòng đang đồng bộ đã hiện trạng thái mới và tạm khóa thao tác; không cần ghi chú gì thêm. */}
+      {!inFlight && availableActions.length > 0 && (
+        <div className="mt-auto flex flex-wrap gap-1.5 border-t border-line px-4 py-3 pl-5">
+          {availableActions.map((action) => {
             const meta = ACTION_META[action]
             const Icon = meta.icon
             return (
@@ -319,9 +316,9 @@ function RoomTile({
                 {meta.label}
               </Button>
             )
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </li>
   )
 }

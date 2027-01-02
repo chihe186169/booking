@@ -1,39 +1,69 @@
 using BookingSimulator.Api.Domain;
 using BookingSimulator.Api.Domain.Entities;
 using BookingSimulator.Api.Domain.Enums;
+using BookingSimulator.Api.Infra.Sync;
 using BookingSimulator.Api.Shared.Errors;
+using BookingSimulator.Api.Tests.TestSupport;
 using BookingSimulator.Api.UseCase.Ports;
 using BookingSimulator.Api.UseCase.Rooms;
+using BookingSimulator.Api.UseCase.Sync;
 
 namespace BookingSimulator.Api.Tests.Rooms;
 
 public sealed class RoomUseCaseTests
 {
-    private static readonly HotelOpsEndpoint Endpoint = new("http://hotelops.test");
+    private readonly ManualClock clock = new();
+    private readonly InMemoryRoomSnapshotStore snapshots;
+    private readonly InMemorySyncRequestStore requests;
+    private readonly RoomSyncPolicy policy = new(TimeSpan.FromDays(1), TimeSpan.Zero);
+
+    public RoomUseCaseTests()
+    {
+        snapshots = new InMemoryRoomSnapshotStore(clock, policy);
+        requests = new InMemorySyncRequestStore(clock);
+    }
 
     private static HotelOpsRoom Room(
         long id, string code, RoomStatus status, bool blocked = false, string branch = "CN1", int floor = 1) =>
         new(new HotelOpsRoomState(id, 1, branch, branch, code, floor, $"Tầng {floor}", "STD", "Standard", 2,
-            status, blocked, 0, null), $"v{id}");
+            status, blocked, null), $"v{id}");
+
+    private RoomBoardQuery Board(TimeSpan? staleAfter = null) =>
+        new(snapshots, requests, clock, policy with { StaleAfter = staleAfter ?? policy.StaleAfter });
 
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-203</summary>
     [Fact]
-    public async Task Board_is_ordered_and_carries_row_version()
+    public void Board_is_ordered_and_carries_row_version()
     {
-        var gateway = new FakeGateway
-        {
-            Rooms =
-            [
-                Room(3, "201", RoomStatus.NEEDS_CLEANING, floor: 2),
-                Room(2, "102", RoomStatus.OCCUPIED),
-                Room(1, "101", RoomStatus.READY),
-            ],
-        };
+        snapshots.Replace(
+        [
+            Room(3, "201", RoomStatus.NEEDS_CLEANING, floor: 2),
+            Room(2, "102", RoomStatus.OCCUPIED),
+            Room(1, "101", RoomStatus.READY),
+        ]);
 
-        var board = await new RoomBoardQuery(gateway, Endpoint).GetAsync();
+        var board = Board().Get();
 
         Assert.Equal(["101", "102", "201"], board.Rooms.Select(item => item.Room.RoomCode));
         Assert.Equal("v1", board.Rooms[0].RowVersion);
+        Assert.Equal(clock.GetUtcNow(), board.ReadAt);
+        Assert.False(board.Stale);
+        Assert.All(board.Rooms, item => Assert.Null(item.Sync));
+    }
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-203</summary>
+    [Fact]
+    public void A_new_push_replaces_the_whole_previous_list()
+    {
+        snapshots.Replace([Room(1, "101", RoomStatus.READY), Room(2, "102", RoomStatus.READY)]);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        snapshots.Replace([Room(2, "102", RoomStatus.OCCUPIED)]);
+
+        var board = Board().Get();
+
+        var only = Assert.Single(board.Rooms);
+        Assert.Equal((RoomStatus.OCCUPIED, "102"), (only.Room.Status, only.Room.RoomCode));
+        Assert.Equal(clock.GetUtcNow(), board.ReadAt);
     }
 
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-205</summary>
@@ -50,79 +80,113 @@ public sealed class RoomUseCaseTests
 
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-209</summary>
     [Fact]
-    public async Task Unavailable_hotelops_is_reported_and_no_rooms_are_returned()
+    public void Board_is_refused_until_hotelops_has_pushed_the_rooms()
     {
-        var gateway = new FakeGateway { Unavailable = true };
+        var error = Assert.Throws<DomainRuleException>(() => Board().Get());
 
-        var error = await Assert.ThrowsAsync<DomainRuleException>(
-            () => new RoomBoardQuery(gateway, Endpoint).GetAsync());
-
-        Assert.Equal(ErrorCodes.HotelOpsUnreachable, error.ErrorCode);
+        Assert.Equal(ErrorCodes.RoomsNotSynced, error.ErrorCode);
     }
 
     /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-209</summary>
     [Fact]
-    public async Task Missing_address_is_reported_without_calling_hotelops()
+    public void An_old_push_is_marked_stale_and_offers_no_action()
     {
-        var gateway = new FakeGateway();
+        snapshots.Replace([Room(1, "101", RoomStatus.READY), Room(2, "102", RoomStatus.RESERVED)]);
+        var limit = TimeSpan.FromSeconds(60);
 
-        var error = await Assert.ThrowsAsync<DomainRuleException>(
-            () => new RoomActionHandler(gateway, new HotelOpsEndpoint(" "))
-                .ExecuteAsync(1, RoomAction.RESERVE, "v1"));
+        clock.Advance(limit);
+        var onTheLimit = Board(limit).Get();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var tooOld = Board(limit).Get();
 
-        Assert.Equal(ErrorCodes.HotelOpsUnreachable, error.ErrorCode);
-        Assert.Empty(gateway.Sent);
+        Assert.False(onTheLimit.Stale);
+        Assert.All(onTheLimit.Rooms, item => Assert.NotEmpty(item.AvailableActions));
+        Assert.True(tooOld.Stale);
+        Assert.Equal(2, tooOld.Rooms.Count);
+        Assert.All(tooOld.Rooms, item => Assert.Empty(item.AvailableActions));
     }
 
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-206</summary>
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-209</summary>
+    [Fact]
+    public void A_fresh_push_clears_the_stale_state()
+    {
+        snapshots.Replace([Room(1, "101", RoomStatus.READY)]);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.True(Board(TimeSpan.FromMinutes(1)).Get().Stale);
+
+        snapshots.Replace([Room(1, "101", RoomStatus.READY)]);
+
+        var board = Board(TimeSpan.FromMinutes(1)).Get();
+        Assert.False(board.Stale);
+        Assert.Equal([RoomAction.RESERVE], board.Rooms[0].AvailableActions);
+    }
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-211</summary>
     [Theory]
-    [InlineData(RoomAction.RESERVE, "reserve")]
-    [InlineData(RoomAction.CANCEL, "cancel-reservation")]
-    public async Task Action_is_sent_once_with_the_row_version(RoomAction action, string expected)
+    [InlineData(RoomAction.RESERVE)]
+    [InlineData(RoomAction.CANCEL)]
+    public void Action_becomes_a_pending_request_carrying_the_row_version(RoomAction action)
     {
-        var gateway = new FakeGateway();
+        var request = new RoomActionHandler(requests).Execute(7, action, "v7");
 
-        await new RoomActionHandler(gateway, Endpoint).ExecuteAsync(7, action, "v7");
-
-        var command = Assert.Single(gateway.Sent);
-        Assert.Equal((expected, 7L, "v7"), (command.Action, command.RoomId, command.RowVersion));
-        Assert.NotEqual(Guid.Empty, command.OperationKey);
+        Assert.Equal(SyncStatus.PENDING_SYNC, request.Status);
+        Assert.Equal((7L, action, "v7"), (request.RoomId, request.Action, request.RowVersion));
+        Assert.NotEqual(Guid.Empty, request.RequestId);
+        Assert.Equal(request, Assert.Single(requests.List(SyncStatus.PENDING_SYNC)));
     }
 
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-207</summary>
-    [Theory]
-    [InlineData(HotelOpsOutcome.REJECTED, ErrorCodes.HotelOpsRejected)]
-    [InlineData(HotelOpsOutcome.NOT_SENT, ErrorCodes.HotelOpsUnreachable)]
-    [InlineData(HotelOpsOutcome.UNKNOWN, ErrorCodes.HotelOpsResultUnknown)]
-    public async Task Unconfirmed_action_fails_and_is_not_resent(HotelOpsOutcome outcome, string errorCode)
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-211</summary>
+    [Fact]
+    public void A_room_waiting_for_hotelops_accepts_no_second_request()
     {
-        var gateway = new FakeGateway { Result = new HotelOpsCommandResult(outcome, "ROOM_NOT_READY") };
+        var handler = new RoomActionHandler(requests);
+        handler.Execute(7, RoomAction.RESERVE, "v7");
 
-        var error = await Assert.ThrowsAsync<DomainRuleException>(
-            () => new RoomActionHandler(gateway, Endpoint).ExecuteAsync(1, RoomAction.RESERVE, "v1"));
+        var error = Assert.Throws<DomainRuleException>(() => handler.Execute(7, RoomAction.CANCEL, "v7"));
 
-        Assert.Equal(errorCode, error.ErrorCode);
-        Assert.Single(gateway.Sent);
+        Assert.Equal(ErrorCodes.SyncPending, error.ErrorCode);
+        Assert.Single(requests.List(null));
+        handler.Execute(8, RoomAction.RESERVE, "v8");
+        Assert.Equal(2, requests.List(null).Count);
     }
 
-    private sealed class FakeGateway : IHotelOpsGateway
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-214</summary>
+    [Fact]
+    public void Pending_room_shows_the_request_and_offers_no_action_while_others_are_unaffected()
     {
-        public bool Unavailable { get; init; }
-        public IReadOnlyList<HotelOpsRoom> Rooms { get; init; } = [];
-        public HotelOpsCommandResult Result { get; init; } = new(HotelOpsOutcome.SUCCESS, null);
-        public List<HotelOpsCommand> Sent { get; } = [];
-        public bool IsConfigured => true;
+        snapshots.Replace([Room(1, "101", RoomStatus.READY), Room(2, "102", RoomStatus.READY)]);
+        var created = new RoomActionHandler(requests).Execute(1, RoomAction.RESERVE, "v1");
 
-        public Task<HotelOpsSnapshot> ReadSnapshotAsync(string baseUrl, CancellationToken cancellationToken) =>
-            Unavailable
-                ? throw new HotelOpsUnavailableException("Không kết nối được HotelOps.")
-                : Task.FromResult(new HotelOpsSnapshot([], Rooms));
+        var board = Board().Get();
 
-        public Task<HotelOpsCommandResult> SendAsync(
-            string baseUrl, HotelOpsCommand command, CancellationToken cancellationToken)
-        {
-            Sent.Add(command);
-            return Task.FromResult(Result);
-        }
+        var waiting = board.Rooms.Single(item => item.Room.RoomCode == "101");
+        Assert.Equal(created, waiting.Sync);
+        Assert.Empty(waiting.AvailableActions);
+        var other = board.Rooms.Single(item => item.Room.RoomCode == "102");
+        Assert.Null(other.Sync);
+        Assert.Equal([RoomAction.RESERVE], other.AvailableActions);
+    }
+
+    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-214</summary>
+    [Fact]
+    public void Applied_request_disappears_and_a_rejection_is_shown_only_for_a_while()
+    {
+        var service = new SyncRequestService(requests, clock, policy);
+        var handler = new RoomActionHandler(requests);
+        snapshots.Replace([Room(1, "101", RoomStatus.READY), Room(2, "102", RoomStatus.READY)]);
+        var applied = handler.Execute(1, RoomAction.RESERVE, "v1");
+        var rejected = handler.Execute(2, RoomAction.RESERVE, "v2");
+        service.Report(applied.RequestId, SyncStatus.APPLIED, null, null);
+        service.Report(rejected.RequestId, SyncStatus.REJECTED, "STALE_ROW_VERSION", "Phòng vừa thay đổi");
+
+        var soon = Board().Get();
+        clock.Advance(RoomBoardQuery.RejectionVisibleFor + TimeSpan.FromSeconds(1));
+        var later = Board().Get();
+
+        Assert.Null(soon.Rooms[0].Sync);
+        Assert.Equal(SyncStatus.REJECTED, soon.Rooms[1].Sync?.Status);
+        Assert.Equal("STALE_ROW_VERSION", soon.Rooms[1].Sync?.ErrorCode);
+        Assert.Equal([RoomAction.RESERVE], soon.Rooms[1].AvailableActions);
+        Assert.All(later.Rooms, item => Assert.Null(item.Sync));
     }
 }

@@ -36,9 +36,12 @@ public sealed class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorH
     public static int MapStatus(string errorCode) => errorCode switch
     {
         ErrorCodes.ValidationError => StatusCodes.Status400BadRequest,
-        ErrorCodes.HotelOpsRejected => StatusCodes.Status409Conflict,
-        ErrorCodes.HotelOpsUnreachable => StatusCodes.Status502BadGateway,
-        ErrorCodes.HotelOpsResultUnknown => StatusCodes.Status502BadGateway,
+        ErrorCodes.SyncPending => StatusCodes.Status409Conflict,
+        ErrorCodes.SyncResultConflict => StatusCodes.Status409Conflict,
+        ErrorCodes.SyncRequestNotFound => StatusCodes.Status404NotFound,
+        ErrorCodes.SyncKeyRejected => StatusCodes.Status401Unauthorized,
+        ErrorCodes.SyncNotConfigured => StatusCodes.Status503ServiceUnavailable,
+        ErrorCodes.RoomsNotSynced => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status500InternalServerError,
     };
 

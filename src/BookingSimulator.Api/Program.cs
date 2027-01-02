@@ -1,10 +1,13 @@
 using System.Text.Json.Serialization;
 using BookingSimulator.Api.Infra.Integration;
+using BookingSimulator.Api.Infra.Sync;
 using BookingSimulator.Api.Interface.Controllers;
+using BookingSimulator.Api.Interface.Filters;
 using BookingSimulator.Api.Interface.Middleware;
 using BookingSimulator.Api.Shared.Errors;
 using BookingSimulator.Api.UseCase.Ports;
 using BookingSimulator.Api.UseCase.Rooms;
+using BookingSimulator.Api.UseCase.Sync;
 using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,7 +27,9 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     {
         // Chỉ giữ thông báo của ứng dụng; lỗi đọc body do framework sinh được thay bằng câu chung.
         var messages = context.ModelState
-            .Where(entry => entry.Key is nameof(RoomActionBody.Action) or nameof(RoomActionBody.RowVersion))
+            .Where(entry => entry.Key is nameof(RoomActionBody.Action)
+                or nameof(RoomActionBody.RowVersion)
+                or nameof(SyncResultBody.Outcome))
             .SelectMany(entry => entry.Value!.Errors.Select(error => error.ErrorMessage))
             .ToList();
 
@@ -41,15 +46,25 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 
 builder.Services.AddOpenApi();
 
-// Timeout giới hạn để thao tác không treo khi HotelOps im lặng. TLS luôn được kiểm tra.
-builder.Services.Configure<HotelOpsOptions>(builder.Configuration.GetSection(HotelOpsOptions.SectionName));
-// Không theo chuyển hướng: header API Key không được đi sang địa chỉ khác.
-builder.Services.AddHttpClient(HotelOpsGateway.HttpClientName, client =>
-        client.Timeout = TimeSpan.FromSeconds(10))
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddSingleton<IHotelOpsGateway, HotelOpsGateway>();
-builder.Services.AddSingleton(new HotelOpsEndpoint(
-    builder.Configuration[$"{HotelOpsOptions.SectionName}:{nameof(HotelOpsOptions.BaseUrl)}"]));
+// Simulator không gọi HotelOps: HotelOps đẩy danh sách phòng và đồng bộ yêu cầu qua /api/sync.
+// Phòng và yêu cầu nằm trong bộ nhớ: không database, mất khi API khởi động lại.
+builder.Services.Configure<BookingSyncOptions>(builder.Configuration.GetSection(BookingSyncOptions.SectionName));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ISyncRequestStore, InMemorySyncRequestStore>();
+builder.Services.AddSingleton<IRoomSnapshotStore, InMemoryRoomSnapshotStore>();
+builder.Services.AddSingleton(provider =>
+{
+    var section = provider.GetRequiredService<IConfiguration>().GetSection(BookingSyncOptions.SectionName);
+    var stale = section.GetValue<int?>(nameof(BookingSyncOptions.StaleAfterSeconds));
+    var delay = section.GetValue<int?>(nameof(BookingSyncOptions.DelaySeconds));
+
+    return new RoomSyncPolicy(
+        TimeSpan.FromSeconds(stale is > 0 ? stale.Value : BookingSyncOptions.DefaultStaleAfterSeconds),
+        TimeSpan.FromSeconds(delay is >= 0 and <= 60 ? delay.Value : BookingSyncOptions.DefaultDelaySeconds));
+});
+builder.Services.AddScoped<SyncKeyFilter>();
+builder.Services.AddScoped<SyncRequestService>();
+builder.Services.AddScoped<RoomSnapshotService>();
 builder.Services.AddScoped<RoomBoardQuery>();
 builder.Services.AddScoped<RoomActionHandler>();
 

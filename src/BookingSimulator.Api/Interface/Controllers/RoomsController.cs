@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using BookingSimulator.Api.UseCase.Rooms;
+using BookingSimulator.Api.UseCase.Sync;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BookingSimulator.Api.Interface.Controllers;
@@ -13,13 +14,14 @@ public sealed record RoomActionBody(
 public sealed class RoomsController(RoomBoardQuery board, RoomActionHandler actions) : ControllerBase
 {
     [HttpGet]
-    public Task<RoomBoard> Get(CancellationToken cancellationToken) => board.GetAsync(cancellationToken);
+    public RoomBoard Get() => board.Get();
 
-    /// <summary>@ears .sdd/features/booking-simulator/SPEC.md#REQ-210</summary>
+    /// <summary>
+    /// Ghi nhận yêu cầu và trả <c>202</c>: HotelOps còn phải đồng bộ rồi mới có kết quả.
+    /// @ears .sdd/features/booking-simulator/SPEC.md#REQ-210
+    /// @ears .sdd/features/booking-simulator/SPEC.md#REQ-211
+    /// </summary>
     [HttpPost("{roomId:long}/actions")]
-    public async Task<IActionResult> Act(long roomId, RoomActionBody body, CancellationToken cancellationToken)
-    {
-        await actions.ExecuteAsync(roomId, body.Action!.Value, body.RowVersion!, cancellationToken);
-        return NoContent();
-    }
+    public ActionResult<SyncRequest> Act(long roomId, RoomActionBody body) =>
+        Accepted(actions.Execute(roomId, body.Action!.Value, body.RowVersion!));
 }
